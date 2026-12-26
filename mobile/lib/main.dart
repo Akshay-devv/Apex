@@ -8,6 +8,8 @@ import 'apex_ui.dart';
 import 'training_ui.dart';
 import 'fuel.dart';
 import 'fuel_ui.dart';
+import 'health.dart';
+import 'health_ui.dart';
 
 const channel = MethodChannel('dev.akshay.apex/state');
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -66,13 +68,45 @@ class Apex extends StatefulWidget {
   State<Apex> createState() => _ApexState();
 }
 
-class _ApexState extends State<Apex> {
+class _ApexState extends State<Apex> with WidgetsBindingObserver {
   Map<String, dynamic> get d => widget.data;
   List get history => d['history'] ??= [];
   Map? get active => d['active'];
   List<Routine> get programme => weeklyProgramme(d['programme']);
   int tab = 0;
   bool failed = false;
+  bool importingHealth = false;
+  String healthStatus = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) refreshHealth();
+    });
+  }
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) refreshHealth();
+  }
+  Future<void> refreshHealth() async {
+    if (!mounted || importingHealth || !HealthStore(d).automatic) return;
+    setState(() => importingHealth = true);
+    final result = await importPhoneSleep(HealthStore(d), DateTime.now());
+    if (!mounted) return;
+    setState(() {
+      importingHealth = false;
+      healthStatus = result.status;
+    });
+    if (result.added > 0) save();
+  }
+
   Future<void> queue = Future.value();
   void save() {
     setState(() {});
@@ -118,7 +152,7 @@ class _ApexState extends State<Apex> {
                     if (!first)
                       IconButton(
                         tooltip: 'Profile',
-                        onPressed: () => setState(() => tab = 4),
+                        onPressed: () => setState(() => tab = 5),
                         icon: const Icon(Icons.account_circle_outlined),
                       ),
                   ],
@@ -130,7 +164,7 @@ class _ApexState extends State<Apex> {
                     onPressed: save,
                     child: const Text('Changes unsaved. Tap to retry.'),
                   ),
-                if (first || tab == 4)
+                if (first || tab == 5)
                   Profile(d, () {
                     tab = 0;
                     save();
@@ -138,6 +172,8 @@ class _ApexState extends State<Apex> {
                 else if (tab == 2)
                   FuelPage(FuelStore(d), save)
                 else if (tab == 3)
+                  HealthPage(HealthStore(d), save, refreshHealth, importingHealth, healthStatus)
+                else if (tab == 4)
                   TrainingHistory(history, save)
                 else if (tab == 1 && active != null)
                   Workout(active!, history, save, finishWorkout)
@@ -173,7 +209,7 @@ class _ApexState extends State<Apex> {
           bottomNavigationBar: first
               ? null
               : NavigationBar(
-                  selectedIndex: tab,
+                  selectedIndex: tab == 5 ? 0 : tab,
                   height: 72,
                   indicatorColor: flame,
                   onDestinationSelected: (i) => setState(() => tab = i),
@@ -191,12 +227,12 @@ class _ApexState extends State<Apex> {
                       label: 'Fuel',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.history),
-                      label: 'History',
+                      icon: Icon(Icons.favorite_border),
+                      label: 'Health',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.person_outline),
-                      label: 'Profile',
+                      icon: Icon(Icons.history),
+                      label: 'History',
                     ),
                   ],
                 ),
@@ -247,7 +283,7 @@ class _ApexState extends State<Apex> {
       if (elapsed != null) completed['durationSeconds'] = elapsed;
       completed.remove('restUntil');
       history.add(completed);
-      tab = 3;
+      tab = 4;
     }
     d.remove('active');
     save();
@@ -259,6 +295,7 @@ class _ApexState extends State<Apex> {
     final title = active?['title']?.toString() ?? today.title;
     final inProgress = active != null;
     final fuel = FuelStore(d).day(date);
+    final health = HealthStore(d).day(date);
     return [
       Row(
         children: [
@@ -314,6 +351,21 @@ class _ApexState extends State<Apex> {
         const Divider(),
         Row(children: [Expanded(child: Text(label)), display(value, 28)]),
       ],
+      gap,
+      const Divider(),
+      Row(children: [
+        Expanded(child: display('Health today', 27)),
+        TextButton(onPressed: () => setState(() => tab = 3), child: const Text('Open health')),
+      ]),
+      Row(children: [
+        Expanded(child: Text(health.isManual ? 'SLEEP' : 'SLEEP • ESTIMATE')),
+        display(health.sleepMinutes == null ? '—' : sleepDuration(health.sleepMinutes!), 28),
+      ]),
+      const Divider(),
+      Row(children: [
+        const Expanded(child: Text('RECOVERY • ENERGY')),
+        display(health.recovery == null ? '—' : '${health.recovery!.energy}/5', 28),
+      ]),
       gap,
       Wrap(
         spacing: 0,
@@ -460,7 +512,9 @@ class _ProfileState extends State<Profile> {
             return;
           }
           state.save();
-          widget.d.addAll(draft);
+          for (final key in ['name', 'height', 'weight', 'dob', 'sex', 'goal', 'theme']) {
+            if (draft.containsKey(key)) widget.d[key] = draft[key];
+          }
           widget.done();
         }),
       ],
