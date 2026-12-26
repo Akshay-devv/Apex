@@ -29,11 +29,26 @@ android {
         versionName = flutter.versionName
     }
 
+    val apexKeystore = System.getenv("APEX_KEYSTORE_PATH")
+    val apexPassword = System.getenv("APEX_SIGNING_PASSWORD")
+    signingConfigs {
+        if (!apexKeystore.isNullOrBlank()) {
+            require(!apexPassword.isNullOrBlank()) { "APEX signing password missing" }
+            create("apexRelease") {
+                storeFile = file(apexKeystore)
+                storeType = "PKCS12"
+                storePassword = apexPassword
+                keyAlias = "apex"
+                keyPassword = apexPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // No debug-key fallback for a release. The manual CI release workflow
+            // supplies the owner's private keystore and verifies the certificate.
+            signingConfig = signingConfigs.findByName("apexRelease")
         }
     }
 }

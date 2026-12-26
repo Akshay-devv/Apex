@@ -55,6 +55,12 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Verify backup encryption on JVM
+        run: |
+          mkdir -p "$RUNNER_TEMP/apex-crypto-tests"
+          javac -d "$RUNNER_TEMP/apex-crypto-tests" android/app/src/main/java/dev/akshay/apex/BackupCipher.java tool/BackupCipherCheck.java
+          java -cp "$RUNNER_TEMP/apex-crypto-tests" BackupCipherCheck
+
       - name: Build Android APK
         run: flutter build apk --debug
 

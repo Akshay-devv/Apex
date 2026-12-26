@@ -14,6 +14,12 @@ import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var stepsBridge: StepsBridge? = null
+    private var backupBridge: BackupBridge? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        backupBridge?.onActivityResult(requestCode, resultCode, data)
+    }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
@@ -24,6 +30,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(engine)
         val messenger = engine.dartExecutor.binaryMessenger
         stepsBridge = StepsBridge(this, messenger)
+        backupBridge = BackupBridge(this, messenger)
         MethodChannel(messenger, "dev.akshay.apex/state", io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
             .setMethodCallHandler { call, result ->
                 try {

@@ -11,6 +11,9 @@ import 'fuel_ui.dart';
 import 'health.dart';
 import 'health_ui.dart';
 import 'activity.dart';
+import 'progress.dart';
+import 'progress_ui.dart';
+import 'backup_ui.dart';
 
 const channel = MethodChannel('dev.akshay.apex/state');
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -70,11 +73,14 @@ class Apex extends StatefulWidget {
 }
 
 class _ApexState extends State<Apex> with WidgetsBindingObserver {
-  Map<String, dynamic> get d => widget.data;
+  late Map<String, dynamic> _data = widget.data;
+  Map<String, dynamic> get d => _data;
   List get history => d['history'] ??= [];
   Map? get active => d['active'];
   List<Routine> get programme => weeklyProgramme(d['programme']);
   int tab = 0;
+  bool showingHistory = false;
+  bool restoring = false;
   bool failed = false;
   bool importingHealth = false;
   String healthStatus = '';
@@ -99,10 +105,11 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) { refreshHealth(); refreshSteps(); }
   }
   Future<void> refreshHealth() async {
-    if (!mounted || importingHealth || !HealthStore(d).automatic) return;
+    if (!mounted || restoring || importingHealth || !HealthStore(d).automatic) return;
+    final source = d;
     setState(() => importingHealth = true);
-    final result = await importPhoneSleep(HealthStore(d), DateTime.now());
-    if (!mounted) return;
+    final result = await importPhoneSleep(HealthStore(source), DateTime.now());
+    if (!mounted || !identical(source, d)) return;
     setState(() {
       importingHealth = false;
       healthStatus = result.status;
@@ -111,10 +118,11 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   }
 
   Future<void> refreshSteps() async {
-    if (!mounted || syncingSteps || !ActivityStore(d).enabled) return;
+    if (!mounted || restoring || syncingSteps || !ActivityStore(d).enabled) return;
+    final source = d;
     setState(() => syncingSteps = true);
-    final result = await importActivity(ActivityStore(d), DateTime.now());
-    if (!mounted) return;
+    final result = await importActivity(ActivityStore(source), DateTime.now());
+    if (!mounted || !identical(source, d)) return;
     setState(() {
       syncingSteps = false;
       stepsStatus = result.status;
@@ -124,6 +132,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
 
   Future<void> queue = Future.value();
   void save() {
+    if (restoring) return;
     setState(() {});
     final snapshot = jsonEncode(d);
     queue = queue.then((_) async {
@@ -134,6 +143,39 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
         if (mounted) setState(() => failed = true);
       }
     });
+  }
+
+  Future<void> restoreState(Map<String, dynamic> next) async {
+    if (restoring) throw StateError('Restore already in progress');
+    restoring = true;
+    try {
+      // All earlier writes must finish before atomically replacing the row.
+      await queue;
+      await channel.invokeMethod('save', jsonEncode(next));
+      if (!mounted) return;
+      setState(() {
+        _data = next;
+        tab = 0;
+        showingHistory = false;
+        failed = false;
+        importingHealth = false;
+        syncingSteps = false;
+        healthStatus = '';
+        stepsStatus = '';
+      });
+    } catch (_) {
+      restoring = false;
+      if (mounted) save();
+      rethrow;
+    } finally {
+      restoring = false;
+    }
+  }
+
+  void openBackup(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => BackupPage(() => d, restoreState),
+    ));
   }
 
   @override
@@ -179,19 +221,32 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                     onPressed: save,
                     child: const Text('Changes unsaved. Tap to retry.'),
                   ),
-                if (first || tab == 5)
+                if (first || tab == 5) ...[
+                  if (first)
+                    TextButton(onPressed: () => openBackup(ctx), child: const Text('Restore existing backup')),
                   Profile(d, () {
                     tab = 0;
                     save();
-                  }, save)
-                else if (tab == 2)
+                  }, save),
+                  if (!first) ...[
+                    gap,
+                    OutlinedButton(onPressed: () => openBackup(ctx), child: const Text('Backup & restore')),
+                    const SizedBox(height: 12),
+                    const Text('APEX 1.0'),
+                  ],
+                ] else if (tab == 2)
                   FuelPage(FuelStore(d), save)
                 else if (tab == 3)
                   HealthPage(HealthStore(d), save, refreshHealth, importingHealth, healthStatus,
                     refreshSteps, syncingSteps, stepsStatus)
-                else if (tab == 4)
-                  TrainingHistory(history, save)
-                else if (tab == 1 && active != null)
+                else if (tab == 4) ...[
+                  if (showingHistory) ...[
+                    TextButton(onPressed: () => setState(() => showingHistory = false),
+                      child: const Text('Back to progress')),
+                    TrainingHistory(history, save),
+                  ] else
+                    ProgressPage(d, save, () => setState(() => showingHistory = true)),
+                ] else if (tab == 1 && active != null)
                   Workout(active!, history, save, finishWorkout)
                 else if (tab == 1) ...[
                   display('My programme'),
@@ -228,7 +283,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                   selectedIndex: tab == 5 ? 0 : tab,
                   height: 72,
                   indicatorColor: flame,
-                  onDestinationSelected: (i) => setState(() => tab = i),
+                  onDestinationSelected: (i) => setState(() { tab = i; if (i == 4) showingHistory = false; }),
                   destinations: const [
                     NavigationDestination(
                       icon: Icon(Icons.home_outlined),
@@ -247,8 +302,8 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                       label: 'Health',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.history),
-                      label: 'History',
+                      icon: Icon(Icons.bar_chart),
+                      label: 'Progress',
                     ),
                   ],
                 ),
@@ -300,6 +355,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
       completed.remove('restUntil');
       history.add(completed);
       tab = 4;
+      showingHistory = true;
     }
     d.remove('active');
     save();
@@ -394,7 +450,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
         runSpacing: 28,
         children: [
           for (final pair in [
-            ('${d['weight']} kg', 'BODY WEIGHT'),
+            ('${ProgressStore(d).latestWeight(date) == null ? d['weight'] : quantity(ProgressStore(d).latestWeight(date)!)} kg', 'BODY WEIGHT'),
             ('${history.length}', 'WORKOUTS'),
             (
               '${history.fold<int>(0, (n, e) => n + (e['sets'] as List).length)}',
