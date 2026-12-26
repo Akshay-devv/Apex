@@ -4,10 +4,10 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'training.dart';
+import 'apex_ui.dart';
+import 'training_ui.dart';
 
 const channel = MethodChannel('dev.akshay.apex/state');
-const flame = Color(0xffff501d);
-const gap = SizedBox(height: 22);
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const goals = [
   'Lean muscle gain',
@@ -42,20 +42,6 @@ Future<void> main() async {
   }
 }
 
-Widget display(String s, [double size = 36]) => Text(
-  s.toUpperCase(),
-  style: TextStyle(fontFamily: 'Anton', fontSize: size, height: 1.16),
-);
-Widget action(String s, VoidCallback press) => FilledButton(
-  style: FilledButton.styleFrom(
-    backgroundColor: flame,
-    foregroundColor: Colors.black,
-    shape: const RoundedRectangleBorder(),
-    minimumSize: const Size(0, 52),
-  ),
-  onPressed: press,
-  child: display(s, 19),
-);
 ThemeData style(Brightness brightness) {
   final paper = brightness == Brightness.light
       ? const Color(0xfffffaf3)
@@ -82,6 +68,7 @@ class _ApexState extends State<Apex> {
   Map<String, dynamic> get d => widget.data;
   List get history => d['history'] ??= [];
   Map? get active => d['active'];
+  List<Routine> get programme => weeklyProgramme(d['programme']);
   int tab = 0;
   bool failed = false;
   Future<void> queue = Future.value();
@@ -112,7 +99,9 @@ class _ApexState extends State<Apex> {
         return Scaffold(
           body: SafeArea(
             child: ListView(
-              key: ValueKey(first ? 'setup' : tab.toString()),
+              key: ValueKey(
+                first ? 'setup' : tab == 1 && active != null ? 'workout' : tab.toString(),
+              ),
               padding: const EdgeInsets.all(20),
               children: [
                 Row(
@@ -144,50 +133,34 @@ class _ApexState extends State<Apex> {
                     tab = 0;
                     save();
                   }, save)
-                else if (tab == 2) ...[
-                  display('History'),
-                  gap,
-                  if (history.isEmpty)
-                    const Text('Your completed workouts will appear here.'),
-                  for (final w in history.reversed)
-                    ExpansionTile(
-                      title: Text(w['title']),
-                      subtitle: Text(
-                        "${w['date']}  ·  ${w['sets'].length} sets",
-                      ),
-                      children: [
-                        for (final e in w['sets'])
-                          ListTile(
-                            title: Text(e['name']),
-                            subtitle: Text(e['summary']),
-                          ),
-                      ],
-                    ),
-                ] else if (active != null)
-                  Workout(active!, history, save, (bool keep) {
-                    if (keep) {
-                      active!['date'] = MaterialLocalizations.of(
-                        ctx,
-                      ).formatShortDate(now);
-                      history.add(active);
-                      tab = 2;
-                    }
-                    d.remove('active');
-                    save();
-                  })
+                else if (tab == 2)
+                  TrainingHistory(history, save)
+                else if (tab == 1 && active != null)
+                  Workout(active!, history, save, finishWorkout)
                 else if (tab == 1) ...[
                   display('My programme'),
+                  const SizedBox(height: 8),
+                  const Text('Tap a workout to start, or edit a day with the pencil.'),
                   gap,
-                  for (final (i, name) in plan.keys.indexed)
+                  for (final routine in programme) ...[
+                    const Divider(),
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: Text(days[i]),
-                      title: display(name, 23),
-                      subtitle: Text('${plan[name]!.length} exercises'),
-                      trailing: const Icon(Icons.arrow_forward),
-                      onTap: () => start(name),
+                      leading: Text(days[routine.day - 1].toUpperCase()),
+                      title: display(routine.title, 23),
+                      subtitle: Text(
+                        routine.rest ? 'Rest day' : '${routine.exercises.length} exercises',
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Edit ${days[routine.day - 1]} programme',
+                        icon: const Icon(Icons.edit_outlined),
+                        onPressed: () => editRoutine(ctx, routine),
+                      ),
+                      onTap: () => routine.rest
+                          ? editRoutine(ctx, routine)
+                          : start(routine),
                     ),
-                  const ListTile(title: Text('Sunday · Rest')),
+                  ],
                 ] else
                   ...home(now),
               ],
@@ -223,15 +196,60 @@ class _ApexState extends State<Apex> {
       },
     ),
   );
-  void start(String title) {
-    d['active'] = {'title': title, 'index': 0, 'sets': []};
+  void start(Routine routine) {
+    if (routine.rest) return;
+    if (active == null) d['active'] = newWorkout(routine, DateTime.now());
     tab = 1;
     save();
   }
 
+  Future<void> editRoutine(BuildContext ctx, Routine routine) async {
+    final byKey = <String, ExerciseSpec>{};
+    for (final exercise in [
+      ...exerciseLibrary(),
+      for (final r in programme) ...r.exercises,
+      for (final workout in history)
+        if (workout is Map && workout['sets'] is List)
+          for (final set in workout['sets'])
+            if (set is Map)
+              ExerciseSpec(set['name'].toString(), setUnit(set)),
+    ]) {
+      byKey[exercise.key] = exercise;
+    }
+    final library = byKey.values.toList()
+      ..sort((a, b) => a.name.compareTo(b.name));
+    final edited = await Navigator.of(ctx).push<Routine>(
+      MaterialPageRoute(builder: (_) => RoutineEditor(routine, library)),
+    );
+    if (!mounted || edited == null) return;
+    final list = programme;
+    list[edited.day - 1] = edited;
+    d['programme'] = list.map((r) => r.toJson()).toList();
+    save();
+  }
+
+  void finishWorkout(bool keep) {
+    final completed = active;
+    if (completed == null) return;
+    if (keep) {
+      final now = DateTime.now();
+      final elapsed = elapsedSeconds(completed, now);
+      completed['date'] = "${now.day}/${now.month}/${now.year}";
+      completed['completedAt'] = now.toUtc().toIso8601String();
+      if (elapsed != null) completed['durationSeconds'] = elapsed;
+      completed.remove('restUntil');
+      history.add(completed);
+      tab = 2;
+    }
+    d.remove('active');
+    save();
+  }
+
   List<Widget> home(DateTime date) {
-    final rest = date.weekday == 7;
-    final title = rest ? 'Rest' : plan.keys.elementAt(date.weekday - 1);
+    final today = programme[date.weekday - 1];
+    final rest = today.rest;
+    final title = active?['title']?.toString() ?? today.title;
+    final inProgress = active != null;
     return [
       Row(
         children: [
@@ -243,11 +261,21 @@ class _ApexState extends State<Apex> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   FittedBox(child: display(title, 78)),
-                  Text(rest ? 'SUNDAY' : '${plan[title]!.length} EXERCISES'),
+                  Text(
+                    inProgress
+                        ? 'SESSION IN PROGRESS'
+                        : rest
+                            ? 'REST DAY'
+                            : '${today.exercises.length} EXERCISES',
+                  ),
                   gap,
                   action(
-                    rest ? 'Programme' : 'Start workout',
-                    () => rest ? setState(() => tab = 1) : start(title),
+                    inProgress
+                        ? 'Resume workout'
+                        : rest ? 'Programme' : 'Start workout',
+                    () => inProgress || rest
+                        ? setState(() => tab = 1)
+                        : start(today),
                   ),
                 ],
               ),
@@ -418,174 +446,3 @@ class _ProfileState extends State<Profile> {
   );
 }
 
-class Workout extends StatefulWidget {
-  final Map w;
-  final List history;
-  final VoidCallback save;
-  final ValueChanged<bool> finish;
-  const Workout(this.w, this.history, this.save, this.finish, {super.key});
-  @override
-  State<Workout> createState() => _WorkoutState();
-}
-
-class _WorkoutState extends State<Workout> {
-  final kg = TextEditingController(), count = TextEditingController();
-  String? error;
-  Map get w => widget.w;
-  List get sets => w['sets'];
-  List<String> get moves => plan[w['title']]!;
-  String get move => moves[w['index']];
-  String get unit => units(move);
-  bool get weighted => unit.contains('kg');
-  List get current => sets.where((e) => e['name'] == move).toList();
-  @override
-  void initState() {
-    super.initState();
-    fill();
-  }
-
-  void fill() {
-    final past = previous(widget.history, move);
-    final n = current.length;
-    final last = n < past.length
-        ? past[n]
-        : n > 0
-        ? current.last
-        : null;
-    kg.text = last?['kg'] ?? '';
-    count.text = last?['count'] ?? '';
-    error = null;
-  }
-
-  @override
-  void dispose() {
-    kg.dispose();
-    count.dispose();
-    super.dispose();
-  }
-
-  void log() {
-    final reps = int.tryParse(count.text);
-    if (reps == null ||
-        reps < 1 ||
-        (weighted && !validNumber(kg.text, zero: true))) {
-      setState(() => error = 'Check your load and count.');
-      return;
-    }
-    final summary = weighted
-        ? '${kg.text} $unit × $reps'
-        : '$reps ${unit == 'Seconds' ? 'sec' : 'reps'}';
-    sets.add({
-      'name': move,
-      'summary': summary,
-      'kg': kg.text,
-      'count': count.text,
-    });
-    fill();
-    widget.save();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final past = previous(widget.history, move);
-    final i = w['index'] as int;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text("${w['title']}   /   ${i + 1} OF ${moves.length}"),
-        gap,
-        display(move, 40),
-        gap,
-        if (past.isNotEmpty)
-          Text("Last session · ${past.map((e) => e['summary']).join('  /  ')}"),
-        for (final (index, e) in current.indexed)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text("Set ${index + 1}    ${e['summary']}"),
-            trailing: IconButton(
-              tooltip: 'Remove set',
-              icon: const Icon(Icons.undo),
-              onPressed: () {
-                sets.remove(e);
-                fill();
-                widget.save();
-              },
-            ),
-          ),
-        Row(
-          children: [
-            if (weighted)
-              Expanded(
-                child: TextField(
-                  controller: kg,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: InputDecoration(labelText: unit),
-                ),
-              ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextField(
-                controller: count,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText: unit == 'Seconds' ? 'Seconds' : 'Reps',
-                ),
-              ),
-            ),
-          ],
-        ),
-        if (error != null) Text(error!),
-        gap,
-        action('Complete set', log),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (final dir in [-1, 1])
-              TextButton(
-                onPressed: i + dir < 0 || i + dir >= moves.length
-                    ? null
-                    : () {
-                        w['index'] = i + dir;
-                        fill();
-                        widget.save();
-                      },
-                child: Text(dir < 0 ? 'Previous' : 'Next exercise'),
-              ),
-          ],
-        ),
-        gap,
-        OutlinedButton(
-          onPressed: () async {
-            final keep = sets.isNotEmpty;
-            final ok = await showDialog<bool>(
-              context: context,
-              builder: (ctx) => AlertDialog(
-                title: Text(
-                  keep
-                      ? 'Save ${sets.length} sets to history?'
-                      : 'Discard empty workout?',
-                ),
-                actions: [
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('Cancel'),
-                  ),
-                  TextButton(
-                    onPressed: () => Navigator.pop(ctx, true),
-                    child: Text(keep ? 'Save' : 'Discard'),
-                  ),
-                ],
-              ),
-            );
-            if (ok == true && mounted) widget.finish(keep);
-          },
-          child: Text(
-            sets.isEmpty ? 'Discard empty workout' : 'Finish workout',
-          ),
-        ),
-      ],
-    );
-  }
-}

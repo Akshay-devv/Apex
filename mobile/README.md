@@ -1,12 +1,23 @@
-# APEX · 0.1 development preview
+# APEX · 0.2 training development preview
 
-Android Flutter project. Use a new mobile folder in your Apex clone. Keep any existing mobile folder separate. This preview does not push commits or send workout records anywhere.
+Android Flutter project. APEX is an offline personal fitness log; no workout records are sent to a server.
 
-## Windows setup
+## Current training features
 
-1. Install Git, Android Studio with Android SDK, command-line tools and platform tools, and Flutter 3.50.4 stable with its bundled Dart. Add Flutter's bin folder to PATH. Open a fresh PowerShell window. Install guidance is at https://docs.flutter.dev/platform-integration/android/setup.
-2. Connect your Android phone over USB, enable USB debugging in Developer options and accept the computer prompt. Use flutter doctor -v to identify missing components. If prompted for SDK licences, review them via flutter doctor --android-licenses.
-3. From mobile run .\\setup.ps1 or run these commands manually if local policy restricts scripts.
+- Editable seven-day programme, including rest days; default is the six-day PPL split. Edit each day via its pencil button.
+- Searchable offline exercise library plus custom exercise names and units (kg, kg per hand, bodyweight reps, assistance kg, seconds). Reorder and remove exercises before saving.
+- One active workout at a time, with session snapshots, quick repeat-set entry using last-session values, edit/remove set, and exercise switching.
+- Automatic rest countdown after each logged set; choose 60/90/120/180 seconds, add 30 seconds, or skip. The countdown uses a persisted wall-clock deadline, not background alarms or notifications. Session duration is elapsed wall-clock time.
+- History, deletion with confirmation, recent exercise performance, and best logged set. Assistance is ranked by lowest logged assistance, then reps. Logged volume is kg × reps as entered (per-hand loads are not doubled); bodyweight, assisted and timed sets are excluded.
+- Existing preview profiles, workout history and active default-programme sessions remain readable.
+
+The Home, Train, History and Profile tabs are development navigation. Nutrition, sleep, recovery, step tracking, a full progress dashboard and user backup/restore are later milestones.
+
+## Build and test
+
+The GitHub Actions APEX Android Build workflow runs analysis and tests, then uploads a debug APK. Download the artifact from a successful run. Use test data until a permanent private signing key and backup/restore are in place. A different debug signing key may prevent in-place upgrades; uninstalling or clearing app data can delete local records.
+
+Local Windows setup: install Git, Android Studio with the Android SDK and Flutter 3.50.4 stable, connect your phone if required, and run from mobile:
 
 ~~~powershell
 flutter doctor -v
@@ -18,14 +29,12 @@ flutter devices
 flutter run
 ~~~
 
-The first build needs internet to download dependencies. If several devices appear, use flutter run -d DEVICE_ID with your phone's ID. For a test APK run flutter build apk --debug. The expected path is build/app/outputs/flutter-apk/app-debug.apk. Use debug builds only for development. Release signing is not configured.
+Use the Linux CI runner if local Windows application control blocks the compiler. The initial build requires internet to fetch dependencies; the running application does not.
 
 ## Device check
 
-Use dummy profile details first. Switch through System, Light and Dark. Open Train, pick Pull A and enter 30 kg of assistance for 6 reps. Log the set, close the app and reopen to verify recovery. Undo and re-enter the set, then finish, save and check History. Start Pull A again and verify the previous values appear. For Legs B check the timer unit on Plank by entering seconds manually.
+Create a dummy profile and try the themes. Open Train and edit Monday; rename the workout, add a custom exercise, reorder and save. Start the workout, log and edit a set, check the rest timer, switch exercise, go Home and resume. Close and reopen to verify session and timer recovery. Finish and check History and exercise progress. Verify that incorrect history can be deleted only after confirmation.
 
-## Scope and storage
-
-Six preset routines start on Monday. Sunday is a rest day. The initial Home screen shows only available measurements and workout counts. History and Profile have their own temporary tabs. Fuel, sleep, sensors, timer, editable programmes and backup are future work. Android stores a JSON snapshot in one SQLite row via a serial Kotlin channel. Data is local without additional database encryption. Uninstalling or clearing app storage can delete it. A save failure displays a retry control. Only completed sets persist, not unfinished numeric edits.
+Android stores a JSON snapshot in one SQLite row via a serial Kotlin channel. Data remains local without additional database encryption. Saving errors are shown with a retry control. Unfinished numeric input is not persisted. Release signing is not configured.
 
 Anton is distributed under the SIL Open Font License in assets/OFL.txt. The grip photo is an original generated asset. Android scaffolding comes from Flutter SDK templates. See FLUTTER-LICENSE.
