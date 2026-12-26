@@ -105,7 +105,7 @@ void main() {
     await tester.tap(find.byTooltip('Edit Mon programme'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Upper A');
-    final add = find.widgetWithText(OutlinedButton, 'Add exercise');
+    final add = find.text('Add exercise');
     await tester.scrollUntilVisible(
       add, 200, scrollable: find.byType(Scrollable).first,
     );
