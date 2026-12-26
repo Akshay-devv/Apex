@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'apex_ui.dart';
 import 'fuel.dart' show dayOnly;
 import 'health.dart';
+import 'activity.dart';
+import 'activity_ui.dart';
 
 class HealthPage extends StatefulWidget {
   final HealthStore store;
@@ -9,14 +11,18 @@ class HealthPage extends StatefulWidget {
   final VoidCallback refresh;
   final bool importing;
   final String importStatus;
+  final VoidCallback refreshSteps;
+  final bool syncingSteps;
+  final String stepsStatus;
   const HealthPage(this.store, this.save, this.refresh, this.importing,
-    this.importStatus, {super.key});
+    this.importStatus, this.refreshSteps, this.syncingSteps, this.stepsStatus, {super.key});
   @override
   State<HealthPage> createState() => _HealthPageState();
 }
 
 class _HealthPageState extends State<HealthPage> {
   DateTime date = dayOnly(DateTime.now());
+  final activityKey = GlobalKey();
   HealthStore get store => widget.store;
   void changed() {
     setState(() {});
@@ -69,7 +75,13 @@ class _HealthPageState extends State<HealthPage> {
     final check = recovery;
     final schedule = store.schedule;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      display('Health', 54),
+      Row(children: [
+        Expanded(child: display('Health', 54)),
+        TextButton(onPressed: () {
+          final target = activityKey.currentContext;
+          if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 250));
+        }, child: const Text('Activity')),
+      ]),
       const Divider(),
       Row(children: [
         IconButton(tooltip: 'Previous health day',
@@ -188,6 +200,10 @@ class _HealthPageState extends State<HealthPage> {
             onTap: () => setState(() => date = day),
           );
         }),
+      gap,
+      const Divider(),
+      ActivityPanel(ActivityStore(store.data), date, widget.save, widget.refreshSteps,
+        widget.syncingSteps, widget.stepsStatus, key: activityKey),
     ]);
   }
 }

@@ -10,6 +10,7 @@ import 'fuel.dart';
 import 'fuel_ui.dart';
 import 'health.dart';
 import 'health_ui.dart';
+import 'activity.dart';
 
 const channel = MethodChannel('dev.akshay.apex/state');
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -77,13 +78,15 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   bool failed = false;
   bool importingHealth = false;
   String healthStatus = '';
+  bool syncingSteps = false;
+  String stepsStatus = '';
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) refreshHealth();
+      if (mounted) { refreshHealth(); refreshSteps(); }
     });
   }
   @override
@@ -93,7 +96,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) refreshHealth();
+    if (state == AppLifecycleState.resumed) { refreshHealth(); refreshSteps(); }
   }
   Future<void> refreshHealth() async {
     if (!mounted || importingHealth || !HealthStore(d).automatic) return;
@@ -105,6 +108,18 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
       healthStatus = result.status;
     });
     if (result.added > 0) save();
+  }
+
+  Future<void> refreshSteps() async {
+    if (!mounted || syncingSteps || !ActivityStore(d).enabled) return;
+    setState(() => syncingSteps = true);
+    final result = await importActivity(ActivityStore(d), DateTime.now());
+    if (!mounted) return;
+    setState(() {
+      syncingSteps = false;
+      stepsStatus = result.status;
+    });
+    if (result.changed) save();
   }
 
   Future<void> queue = Future.value();
@@ -172,7 +187,8 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                 else if (tab == 2)
                   FuelPage(FuelStore(d), save)
                 else if (tab == 3)
-                  HealthPage(HealthStore(d), save, refreshHealth, importingHealth, healthStatus)
+                  HealthPage(HealthStore(d), save, refreshHealth, importingHealth, healthStatus,
+                    refreshSteps, syncingSteps, stepsStatus)
                 else if (tab == 4)
                   TrainingHistory(history, save)
                 else if (tab == 1 && active != null)
@@ -296,6 +312,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
     final inProgress = active != null;
     final fuel = FuelStore(d).day(date);
     final health = HealthStore(d).day(date);
+    final activity = ActivityStore(d).day(date);
     return [
       Row(
         children: [
@@ -357,6 +374,11 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
         Expanded(child: display('Health today', 27)),
         TextButton(onPressed: () => setState(() => tab = 3), child: const Text('Open health')),
       ]),
+      Row(children: [
+        const Expanded(child: Text('STEPS')),
+        display(activity.steps?.toString() ?? '—', 28),
+      ]),
+      const Divider(),
       Row(children: [
         Expanded(child: Text(health.isManual ? 'SLEEP' : 'SLEEP • ESTIMATE')),
         display(health.sleepMinutes == null ? '—' : sleepDuration(health.sleepMinutes!), 28),
