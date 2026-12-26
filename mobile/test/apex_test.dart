@@ -153,7 +153,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('TEST SPLIT'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).single, '3');
+    await tester.enterText(find.byType(TextField), '3');
     final log = find.widgetWithText(FilledButton, 'COMPLETE SET');
     await tester.ensureVisible(log);
     await tester.pumpAndSettle();
@@ -164,7 +164,7 @@ void main() {
     expect(data['active']['restUntil'], isNotNull);
     await tester.tap(find.byTooltip('Edit set'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).single, '4');
+    await tester.enterText(find.byType(TextField), '4');
     final edit = find.widgetWithText(FilledButton, 'SAVE SET');
     await tester.ensureVisible(edit);
     await tester.pumpAndSettle();
