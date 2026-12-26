@@ -3,6 +3,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:apex/main.dart';
 
+// Use a portrait phone viewport and wait for scroll layout before tapping.
+void usePhoneViewport(WidgetTester tester) {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(440, 1000);
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+}
+
+Future<void> tapSaveProfile(WidgetTester tester) async {
+  final save = find.widgetWithText(FilledButton, 'SAVE PROFILE');
+  await tester.ensureVisible(save);
+  await tester.pumpAndSettle();
+  expect(save.hitTestable(), findsOneWidget);
+  await tester.tap(save);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('Profile is required on first launch', (tester) async {
     await tester.pumpWidget(Apex({}));
@@ -11,11 +28,9 @@ void main() {
   testWidgets('Incomplete profiles show an actionable validation message', (
     tester,
   ) async {
+    usePhoneViewport(tester);
     await tester.pumpWidget(Apex({}));
-    final save = find.text('SAVE PROFILE');
-    await tester.ensureVisible(save);
-    await tester.tap(save);
-    await tester.pumpAndSettle();
+    await tapSaveProfile(tester);
     expect(
       find.text('Complete all required fields above before saving.'),
       findsOneWidget,
@@ -26,6 +41,7 @@ void main() {
   testWidgets('Saving a valid first profile opens Home and persists it', (
     tester,
   ) async {
+    usePhoneViewport(tester);
     Map<String, dynamic>? saved;
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -46,10 +62,7 @@ void main() {
     };
     await tester.pumpWidget(Apex(data));
     await tester.enterText(find.byType(TextFormField).first, 'Test User');
-    final save = find.text('SAVE PROFILE');
-    await tester.ensureVisible(save);
-    await tester.tap(save);
-    await tester.pumpAndSettle();
+    await tapSaveProfile(tester);
 
     expect(find.text('YOUR PROFILE'), findsNothing);
     expect(find.text('Home'), findsOneWidget);
