@@ -298,7 +298,7 @@ class _ApexState extends State<Apex> {
 }
 
 class Profile extends StatefulWidget {
-  final Map d;
+  final Map<String, dynamic> d;
   final VoidCallback done, save;
   const Profile(this.d, this.done, this.save, {super.key});
   @override
@@ -307,7 +307,8 @@ class Profile extends StatefulWidget {
 
 class _ProfileState extends State<Profile> {
   final form = GlobalKey<FormState>();
-  late final Map draft = Map.of(widget.d);
+  late final Map<String, dynamic> draft = Map<String, dynamic>.of(widget.d);
+  String? validationMessage;
   @override
   Widget build(BuildContext context) => Form(
     key: form,
@@ -388,12 +389,29 @@ class _ProfileState extends State<Profile> {
           },
         ),
         gap,
+        if (validationMessage != null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              validationMessage!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         action('Save profile', () {
-          if (form.currentState!.validate()) {
-            form.currentState!.save();
-            widget.d.addAll(draft);
-            widget.done();
+          FocusScope.of(context).unfocus();
+          final state = form.currentState!;
+          if (!state.validate()) {
+            setState(() {
+              validationMessage =
+                  'Complete all required fields above before saving.';
+            });
+            return;
           }
+          state.save();
+          widget.d.addAll(draft);
+          widget.done();
         }),
       ],
     ),

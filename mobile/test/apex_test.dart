@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:apex/main.dart';
 
 void main() {
@@ -6,6 +8,56 @@ void main() {
     await tester.pumpWidget(Apex({}));
     expect(find.text('YOUR PROFILE'), findsOneWidget);
   });
+  testWidgets('Incomplete profiles show an actionable validation message', (
+    tester,
+  ) async {
+    await tester.pumpWidget(Apex({}));
+    final save = find.text('SAVE PROFILE');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Complete all required fields above before saving.'),
+      findsOneWidget,
+    );
+    expect(find.text('YOUR PROFILE'), findsOneWidget);
+  });
+
+  testWidgets('Saving a valid first profile opens Home and persists it', (
+    tester,
+  ) async {
+    Map<String, dynamic>? saved;
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'save') {
+        saved = jsonDecode(call.arguments as String) as Map<String, dynamic>;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+    final data = <String, dynamic>{
+      'height': '183',
+      'weight': '75',
+      'dob': '2000-01-01',
+      'sex': 'Male',
+      'goal': 'Strength',
+    };
+    await tester.pumpWidget(Apex(data));
+    await tester.enterText(find.byType(TextFormField).first, 'Test User');
+    final save = find.text('SAVE PROFILE');
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(find.text('YOUR PROFILE'), findsNothing);
+    expect(find.text('Home'), findsOneWidget);
+    expect(data['name'], 'Test User');
+    expect(saved?['name'], 'Test User');
+    expect(saved?['sex'], 'Male');
+  });
+
   testWidgets('Programmes open from Train', (tester) async {
     await tester.pumpWidget(
       Apex({
