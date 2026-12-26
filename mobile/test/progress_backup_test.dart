@@ -153,7 +153,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'test-only-password');
     await tester.tap(find.text('Continue'));
-    await tester.pumpAndSettle();
+    // The backup page retains an indeterminate progress indicator until the
+    // user confirms or cancels, so do not wait for all animations to settle.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Replace your APEX data?'), findsOneWidget);
     expect(saved, isNull);
     await tester.tap(find.text('Restore and replace'));
     await tester.pumpAndSettle();
