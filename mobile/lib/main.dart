@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'training.dart';
 import 'apex_ui.dart';
 import 'training_ui.dart';
+import 'fuel.dart';
+import 'fuel_ui.dart';
 
 const channel = MethodChannel('dev.akshay.apex/state');
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -116,7 +118,7 @@ class _ApexState extends State<Apex> {
                     if (!first)
                       IconButton(
                         tooltip: 'Profile',
-                        onPressed: () => setState(() => tab = 3),
+                        onPressed: () => setState(() => tab = 4),
                         icon: const Icon(Icons.account_circle_outlined),
                       ),
                   ],
@@ -128,12 +130,14 @@ class _ApexState extends State<Apex> {
                     onPressed: save,
                     child: const Text('Changes unsaved. Tap to retry.'),
                   ),
-                if (first || tab == 3)
+                if (first || tab == 4)
                   Profile(d, () {
                     tab = 0;
                     save();
                   }, save)
                 else if (tab == 2)
+                  FuelPage(FuelStore(d), save)
+                else if (tab == 3)
                   TrainingHistory(history, save)
                 else if (tab == 1 && active != null)
                   Workout(active!, history, save, finishWorkout)
@@ -181,6 +185,10 @@ class _ApexState extends State<Apex> {
                     NavigationDestination(
                       icon: Icon(Icons.fitness_center),
                       label: 'Train',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.restaurant_outlined),
+                      label: 'Fuel',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.history),
@@ -239,7 +247,7 @@ class _ApexState extends State<Apex> {
       if (elapsed != null) completed['durationSeconds'] = elapsed;
       completed.remove('restUntil');
       history.add(completed);
-      tab = 2;
+      tab = 3;
     }
     d.remove('active');
     save();
@@ -250,6 +258,7 @@ class _ApexState extends State<Apex> {
     final rest = today.rest;
     final title = active?['title']?.toString() ?? today.title;
     final inProgress = active != null;
+    final fuel = FuelStore(d).day(date);
     return [
       Row(
         children: [
@@ -292,6 +301,19 @@ class _ApexState extends State<Apex> {
         ],
       ),
       gap,
+      const Divider(),
+      Row(children: [
+        Expanded(child: display('Fuel today', 27)),
+        TextButton(onPressed: () => setState(() => tab = 2), child: const Text('Log food')),
+      ]),
+      for (final (label, value) in [
+        ('ENERGY', '${quantity(fuel.total.energy)} kcal'),
+        ('PROTEIN', '${quantity(fuel.total.protein)} g'),
+        ('WATER', '${quantity(fuel.waterTotal)} mL'),
+      ]) ...[
+        const Divider(),
+        Row(children: [Expanded(child: Text(label)), display(value, 28)]),
+      ],
       gap,
       Wrap(
         spacing: 0,

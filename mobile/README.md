@@ -1,6 +1,6 @@
-# APEX · 0.2 training development preview
+# APEX · 0.3 Fuel development preview
 
-Android Flutter project. APEX is an offline personal fitness log; no workout records are sent to a server.
+Android Flutter project. APEX is an offline personal fitness log; no workout or nutrition records are sent to a server.
 
 ## Current training features
 
@@ -11,7 +11,15 @@ Android Flutter project. APEX is an offline personal fitness log; no workout rec
 - History, deletion with confirmation, recent exercise performance, and best logged set. Assistance is ranked by lowest logged assistance, then reps. Logged volume is kg × reps as entered (per-hand loads are not doubled); bodyweight, assisted and timed sets are excluded.
 - Existing preview profiles, workout history and active default-programme sessions remain readable.
 
-The Home, Train, History and Profile tabs are development navigation. Nutrition, sleep, recovery, step tracking, a full progress dashboard and user backup/restore are later milestones.
+## Fuel features
+
+- Offline date-based diary with breakfast, lunch, dinner and snack logs. Search reference foods or create custom foods from package/recipe values. Log amounts in g, mL or defined servings, edit and delete entries.
+- Daily energy, protein, carbohydrates and fat totals. Optional manual targets for these values and water; no recommended targets or calorie-deficit calculations.
+- Save a group of logged foods as a reusable meal and add it to any meal category. Saved meals and diary entries preserve nutrition snapshots.
+- Water quick-add (250 or 500 mL), custom amounts and undo. Home shows today’s actual logged energy, protein and water. Previous dates accessible from Fuel.
+- Eleven starter reference foods. USDA [Nutritive Value of Foods, Table 9](https://www.ars.usda.gov/is/np/NutritiveValueofFoods/NutritiveValueofFoods.pdf) uses rounded household portion values from Standard Reference Release 13, with trace fat represented as zero. The [Australian Food Composition Database](https://www.foodstandards.gov.au/science-data/food-nutrient-databases/afcd/search) provides dry soy granules (F009147) and egg white (F003705), with energy converted from kJ to kcal and available carbohydrate plus fibre used for soy. These are approximate reference values, not exact values for Indian recipes or products. Add custom foods for recipes, cooking oils and brands.
+
+The Home, Train, Fuel, History and Profile tabs are development navigation. Sleep, recovery, step tracking, a full progress dashboard and user backup/restore are later milestones.
 
 ## Build and test
 
@@ -33,7 +41,7 @@ Use the Linux CI runner if local Windows application control blocks the compiler
 
 ## Device check
 
-Create a dummy profile and try the themes. Open Train and edit Monday; rename the workout, add a custom exercise, reorder and save. Start the workout, log and edit a set, check the rest timer, switch exercise, go Home and resume. Close and reopen to verify session and timer recovery. Finish and check History and exercise progress. Verify that incorrect history can be deleted only after confirmation.
+Create a dummy profile and try the themes. Open Train and edit Monday; rename the workout, add a custom exercise, reorder and save. Start the workout, log and edit a set, check the rest timer, switch exercise, go Home and resume. Close and reopen to verify session and timer recovery. Finish and check History and exercise progress. Verify that incorrect history can be deleted only after confirmation. In Fuel, search for an egg, log a portion, edit it, add water, create a custom food and save/reuse a meal. Change the date and check that totals are separate, then return to today and check Home. Restart the app to verify persistence.
 
 Android stores a JSON snapshot in one SQLite row via a serial Kotlin channel. Data remains local without additional database encryption. Saving errors are shown with a retry control. Unfinished numeric input is not persisted. Release signing is not configured.
 
