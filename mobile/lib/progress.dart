@@ -72,7 +72,7 @@ class ProgressSeries {
   int get count => recorded.length;
   double? get total {
     final values = recorded;
-    return values.isEmpty ? null : values.fold(0.0, (n, p) => n + p.value!);
+    return values.isEmpty ? null : values.fold<double>(0.0, (n, p) => n + p.value!);
   }
   double? get average => count == 0 ? null : total! / count;
   double? get change => count < 2 ? null : recorded.last.value! - recorded.first.value!;
@@ -107,9 +107,9 @@ class ProgressReport {
       case ProgressMetric.workouts:
         value = workouts.length.toDouble();
       case ProgressMetric.sets:
-        value = workouts.fold(0.0, (n, w) => n + (w['sets'] as List).length);
+        value = workouts.fold<double>(0.0, (n, w) => n + (w['sets'] as List).length);
       case ProgressMetric.volume:
-        value = workouts.fold(0.0, (n, w) => n + loggedVolume(w['sets'] as List));
+        value = workouts.fold<double>(0.0, (n, w) => n + loggedVolume(w['sets'] as List));
       case ProgressMetric.energy:
         value = fuel.entries.isEmpty ? null : fuel.total.energy;
       case ProgressMetric.protein:
