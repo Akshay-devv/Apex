@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="mobile/android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="108" alt="APEX Summit launcher icon" />
+<img src="docs/images/apex-logo.png" width="108" alt="APEX Summit launcher icon" />
 
 # APEX
 
