@@ -1,0 +1,26 @@
+name: Resolve cloud beta dependency lock
+on:
+  push:
+    branches: [feature/cloud-onboarding]
+    paths: ['.github/workflows/cloud-lock.yml']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.4'
+          channel: stable
+      - working-directory: mobile
+        run: |
+          flutter pub get
+          echo LOCK_BEGIN
+          base64 pubspec.lock
+          echo LOCK_END
+          sha256sum pubspec.lock

@@ -6,12 +6,12 @@
 
 **Train. Fuel. Recover. Progress.**
 
-An offline-first Android fitness companion that brings workouts, nutrition, hydration, sleep, activity and physical progress into one private daily journal.
+An Android fitness companion with offline workout logging that brings workouts, nutrition, hydration, sleep, activity and physical progress into one private daily journal.
 
 [![Platform](https://img.shields.io/badge/Platform-Android-FF501D?style=flat-square)](https://www.android.com/)
 [![Flutter](https://img.shields.io/badge/Built%20with-Flutter-0B0B0B?style=flat-square&logo=flutter)](https://flutter.dev/)
 [![Release](https://img.shields.io/badge/Release-V.0%20Preview-FF501D?style=flat-square)](https://github.com/Akshay-devv/Apex/releases)
-[![Offline](https://img.shields.io/badge/Offline%20first-No%20account%20required-0B0B0B?style=flat-square)](#privacy-and-data)
+[![Offline](https://img.shields.io/badge/Cloud%20beta-Google%20sign%20in-0B0B0B?style=flat-square)](#privacy-and-data)
 [![Android CI](https://github.com/Akshay-devv/Apex/actions/workflows/android-build.yml/badge.svg)](https://github.com/Akshay-devv/Apex/actions/workflows/android-build.yml)
 
 [Releases](https://github.com/Akshay-devv/Apex/releases) · [Features](#features) · [Design](#design) · [Getting started](#getting-started) · [Roadmap](#roadmap)
@@ -26,6 +26,8 @@ An offline-first Android fitness companion that brings workouts, nutrition, hydr
 
 ---
 
+> **Cloud onboarding beta** · [Configure Supabase and Google](docs/cloud-setup.md) before running this branch. The published V.0 APK remains offline-only.
+
 ## Why APEX?
 
 Fitness tracking often means juggling a gym notebook, a calorie counter, a step tracker and a sleep app. That fragments the story of how you train, eat and recover. APEX brings the essentials together, without making logging itself another workout.
@@ -33,7 +35,7 @@ Fitness tracking often means juggling a gym notebook, a calorie counter, a step 
 - **One daily view:** see today's workout and the health metrics you've recorded.
 - **Less repetitive entry:** reuse workout programmes, previous set values and saved meals.
 - **Progress you can understand:** compare your own history rather than relying on arbitrary scores.
-- **Your records, your device:** no APEX account, subscription, backend or advertising is required for the core app.
+- **Your journal across devices:** sign in with Google and log workouts offline after setup. Changes sync when the app reconnects.
 - **Built for the gym:** a bold, readable interface with metric units (kg, cm, km, g and mL).
 
 The project's first public milestone is **V.0 — Foundation Preview**. Its underlying Android app version is **1.0.1 (build 8)**. This is an early test release, not a production-certified or Play Store release.
@@ -91,7 +93,9 @@ Original concept art is illustrative. The implemented UI prioritises fast, relia
 flowchart TD
     UI["Flutter / Dart UI"] --> S["Feature stores and validation"]
     S --> N["Android Kotlin method channels"]
-    N --> DB[("Local SQLite snapshot")]
+    N --> DB[("Account cache and pending writes")]
+    S --> C["Google via Supabase Auth"]
+    S --> R["Supabase Postgres with revision checks"]
     N --> U["Optional UsageStatsManager"]
     N --> H["Optional Health Connect steps"]
     N --> B["Encrypted backup / restore"]
@@ -131,7 +135,7 @@ Apex/
 
 ## Privacy and data
 
-APEX's core functionality is local-first. Personal logs are not sent to an APEX server, and the app does not require a user account.
+This beta requires a Google-linked APEX account. Your profile, workouts, nutrition, recovery, activity, daily step totals and other journal data sync to Supabase. The device retains a working copy for offline use. The published V.0 app remains local-only.
 
 - Local data is stored in the Android app sandbox; the SQLite database itself has no additional application-level encryption.
 - Optional Usage access and Health Connect permissions are enabled by the user. Only the computed aggregates used by APEX are retained, not application names, raw usage events or raw step records.
@@ -160,13 +164,13 @@ flutter pub get
 dart tool/check.dart
 flutter analyze
 flutter test
-flutter run
+flutter run --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
 ```
 
 To build a debug APK:
 
 ```bash
-flutter build apk --debug
+flutter build apk --debug --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
 ```
 
 The output is at `build/app/outputs/flutter-apk/app-debug.apk` under `mobile/`. See the [technical README](mobile/README.md) for setup, permission details, debugging and the owner-signed release workflow.
@@ -181,7 +185,7 @@ The [V.0 app build](https://github.com/Akshay-devv/Apex/actions/runs/51961477001
 | --- | --- | --- |
 | **V.0 — Foundation Preview** | Local fitness diary, core modules and Summit brand | Preview |
 | **Next — Stabilisation** | Real-world testing, usability improvements, reliability and permanent release signing | Planned |
-| **Connected edition** | Optional cloud backup, authentication and offline-first device sync | Proposed |
+| **Cloud beta** | Google sign-in, cloud journal and offline workout sync | In testing |
 | **Smart nutrition** | Expanded food catalogue, barcode scanning and faster meal logging | Proposed |
 | **Intelligence** | Personalised trends and progression insights | Proposed |
 | **Connect & community** | Compatible wearable integrations, shared routines and private challenges | Future exploration |

@@ -1,6 +1,6 @@
-# APEX · 1.0 feature-complete release candidate
+# APEX · Cloud beta
 
-Android Flutter project. APEX is an offline personal fitness log; no workout, nutrition, recovery or activity records are sent to a server.
+Set up the [cloud beta](../docs/cloud-setup.md) first. Google sign-in and a configured Supabase backend are required. Fitness records sync to the signed-in account. V.0 was offline-only.
 
 ## Current training features
 
@@ -45,7 +45,7 @@ Android Flutter project. APEX is an offline personal fitness log; no workout, nu
 ## Encrypted local backup
 
 - Open Profile (top-right icon) → Backup & restore, or choose Restore existing backup on initial setup.
-- Password-protected .apex file contains the whole profile, programmes, active workout, workout history, foods/meals, diaries, weights, and preferences. Android Storage Access Framework prompts for the destination or input file; no broad storage permission or APEX cloud.
+- Password-protected .apex file contains the whole profile, programmes, active workout, workout history, foods/meals, diaries, weights, and preferences. Android Storage Access Framework prompts for the destination or input file; the backup file is separate from cloud sync.
 - Backup format 1: header ASCII APEXBK01, 16-byte random salt, 12-byte random nonce, AES-256-GCM ciphertext and authentication tag. PBKDF2-HMAC-SHA256 with 600,000 iterations derives the key from the user's password. Header authenticated as additional data. Limits 16 MiB plaintext; requires Android 8+ for the platform algorithms. Password is not persisted; keep it and your file safely. File provider may be local or user-selected cloud storage.
 - Restore authenticates and validates the version and data before showing a replacement confirmation. The SQLite snapshot is saved before UI state is replaced; failed restores retain existing data. Re-enable optional sensor imports after restore. Existing logs are retained. JVM cipher test checks randomization, roundtrip, wrong password and tampering, while Flutter tests cover backup schema validation and restore flow.
 - **Create backups regularly.** An old preview without the export feature may not update in place due to its temporary debug signing key. Do not uninstall a preview containing real data; migrate/export it first. V1 debug preview can export its records before transitioning to the permanently signed release.
@@ -58,7 +58,7 @@ The GitHub Actions APEX Android Build workflow runs analysis, Flutter tests and 
 
 1. On your Windows PC, install GitHub CLI if necessary: `winget install --id GitHub.cli -e`. Open a new PowerShell and run `gh auth login` as the repository owner.
 2. In your local clone: `git pull --ff-only` then `cd mobile` and run `.\setup-release.ps1` (from an approved PowerShell session). The script creates or reuses a private PKCS12 keystore under your user profile, verifies it, and uploads its base64 and password directly to GitHub Actions secrets APEX_KEYSTORE_B64 and APEX_SIGNING_PASSWORD. No key or password appears in the repo. Do not share them in chat. Back up the keystore and password separately; do not regenerate them.
-3. In GitHub Actions, choose **APEX Signed Release → Run workflow** on main. It runs checks, builds the optimized release APK and verifies its signing certificate matches the owner's key before uploading an artifact. Download and retain your signed APK. No Play Store account or backend is required. GitHub-hosted Actions limits/quotas still apply.
+3. In GitHub Actions, choose **APEX Signed Release → Run workflow** on main. It runs checks, builds the optimized release APK and verifies its signing certificate matches the owner's key before uploading an artifact. Download and retain your signed APK. The beta requires the cloud configuration linked above. GitHub-hosted Actions limits/quotas still apply.
 4. Android updates require the same signing certificate and package ID, and nondecreasing version code. A debug preview can be incompatible. Export records before uninstalling any preview. Import the backup from first launch after installing the signed build. If an older preview has real records and cannot be updated, stop and recover its local data before uninstalling.
 
 See [Android app signing](https://developer.android.com/studio/publish/app-signing) and [GitHub Actions secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets). The signed workflow is manual; no release signing secrets are exposed to pull request builds.
@@ -72,15 +72,15 @@ dart tool/check.dart
 flutter analyze
 flutter test
 flutter devices
-flutter run
+flutter run --dart-define="SUPABASE_URL=$env:SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$env:SUPABASE_PUBLISHABLE_KEY"
 ~~~
 
-Use the Linux CI runner if local Windows application control blocks the compiler. The initial build requires internet to fetch dependencies; the running application does not.
+Use the Linux CI runner if local Windows application control blocks the compiler. The initial build requires internet to fetch dependencies; the first sign-in and cloud synchronisation require connectivity.
 
 ## Device check
 
 Create a dummy profile and try the themes. Open Train and edit Monday; rename the workout, add a custom exercise, reorder and save. Start the workout, log and edit a set, check the rest timer, switch exercise, go Home and resume. Close and reopen to verify session and timer recovery. Finish and check History and exercise progress. Verify that incorrect history can be deleted only after confirmation. In Fuel, search for an egg, log a portion, edit it, add water, create a custom food and save/reuse a meal. Change the date and check that totals are separate, then return to today and check Home. Restart the app to verify persistence. In Health, manually log sleep and recovery; check dates and Home. Enable automatic estimates, grant APEX Usage access in Android Settings, and return. After the next completed scheduled window, reopen APEX and compare the estimate with actual sleep. Revoke access and verify manual logging still works. Open Health → Activity. Log a manual total, set optional step length and target, add/edit/delete a session, and verify the date and Home total. Enable sync and grant Steps access on a compatible physical device. Walk with the phone, refresh after Health Connect has recorded steps, and compare the imported total in Health Connect. Refresh again; the count should replace, not accumulate. Revoke permission and confirm manual logging works. In Progress, select 7/30/90 days, log two dated weights, change trend metrics, check missing-data labels, and open history. In Profile, create an encrypted backup with test data, attempt a wrong password, cancel a restore, then restore successfully and verify records after restart. First-launch restore should work without creating a new profile. Test the actual signed APK on a physical phone before calling the release stable.
 
-Android stores a JSON snapshot in one SQLite row via a serial Kotlin channel. Data remains local without additional database encryption. Saving errors are shown with a retry control. Unfinished numeric input is not persisted. An owner-signed release is available after one-time key setup; no private keys are checked in.
+Android caches the working copy and pending sync state in SQLite via a serial Kotlin channel. The local database has no additional encryption layer. Saving errors are shown with a retry control. Unfinished numeric input is not persisted. An owner-signed release is available after one-time key setup; no private keys are checked in.
 
 Anton is distributed under the SIL Open Font License in assets/OFL.txt. The grip photo is an original generated asset. Android scaffolding comes from Flutter SDK templates. See FLUTTER-LICENSE.
