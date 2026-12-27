@@ -17,6 +17,7 @@ import 'backup_ui.dart';
 import 'cloud_backend.dart';
 import 'cloud_sync.dart';
 import 'cloud_ui.dart';
+import 'settings_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase, SupabaseClient, FlutterAuthClientOptions, AuthFlowType;
 
 const channel = MethodChannel('dev.akshay.apex/state');
@@ -218,6 +219,30 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
     ));
   }
 
+  void editPersonalDetails(BuildContext context) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (routeContext) =>
+      Scaffold(
+        appBar: AppBar(title: display('Personal details', 24)),
+        body: SafeArea(child: ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            Profile(d, () {
+              save();
+              Navigator.of(routeContext).pop();
+            }, save, showAppearance: false, heading: false),
+          ],
+        )),
+      ),
+    ));
+  }
+
+  Widget? accountPanel({required bool account}) {
+    if (widget.sync == null) return null;
+    return SyncPanel(widget.sync!, widget.email!, widget.signOut!, loadCloudCopy,
+      account: account,
+      locked: restoring || failed || outstanding > 0 || importingHealth || syncingSteps);
+  }
+
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
@@ -248,9 +273,9 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                     ),
                     if (!first)
                       IconButton(
-                        tooltip: 'Profile',
-                        onPressed: () => setState(() => tab = 5),
-                        icon: const Icon(Icons.account_circle_outlined),
+                        tooltip: tab == 5 ? 'Close settings' : 'Profile',
+                        onPressed: () => setState(() => tab = tab == 5 ? 0 : 5),
+                        icon: Icon(tab == 5 ? Icons.close : Icons.account_circle_outlined),
                       ),
                   ],
                 ),
@@ -261,23 +286,28 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                     onPressed: save,
                     child: const Text('Changes unsaved. Tap to retry.'),
                   ),
-                if (widget.sync != null)
-                  SyncPanel(widget.sync!, widget.email!, widget.signOut!, loadCloudCopy,
-                    account: first || tab == 5, locked: restoring || failed || outstanding > 0 || importingHealth || syncingSteps),
-                if (first || tab == 5) ...[
-                  if (first)
-                    TextButton(onPressed: () => openBackup(ctx), child: const Text('Restore existing backup')),
+                if (widget.sync != null && (first || tab != 5))
+                  accountPanel(account: first)!,
+                if (first) ...[
+                  TextButton(onPressed: () => openBackup(ctx), child: const Text('Restore existing backup')),
                   Profile(d, () {
                     tab = 0;
                     save();
                   }, save, suggestedName: widget.suggestedName),
-                  if (!first) ...[
-                    gap,
-                    OutlinedButton(onPressed: () => openBackup(ctx), child: const Text('Backup & restore')),
-                    const SizedBox(height: 12),
-                    const Text('APEX 1.1 • Cloud beta'),
-                  ],
-                ] else if (tab == 2)
+                ] else if (tab == 5)
+                  SettingsPage(d,
+                    account: accountPanel(account: true),
+                    editProfile: () => editPersonalDetails(ctx),
+                    backup: () => openBackup(ctx),
+                    save: save,
+                    refreshHealth: refreshHealth,
+                    refreshSteps: refreshSteps,
+                    importingHealth: importingHealth,
+                    syncingSteps: syncingSteps,
+                    healthStatus: healthStatus,
+                    stepsStatus: stepsStatus,
+                  )
+                else if (tab == 2)
                   FuelPage(FuelStore(d), save)
                 else if (tab == 3)
                   HealthPage(HealthStore(d), save, refreshHealth, importingHealth, healthStatus,
@@ -524,7 +554,9 @@ class Profile extends StatefulWidget {
   final Map<String, dynamic> d;
   final VoidCallback done, save;
   final String? suggestedName;
-  const Profile(this.d, this.done, this.save, {this.suggestedName, super.key});
+  final bool showAppearance, heading;
+  const Profile(this.d, this.done, this.save, {this.suggestedName, this.showAppearance = true,
+    this.heading = true, super.key});
   @override
   State<Profile> createState() => _ProfileState();
 }
@@ -539,8 +571,7 @@ class _ProfileState extends State<Profile> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        display('Your profile'),
-        gap,
+        if (widget.heading) ...[display('Your profile'), gap],
         for (final (key, label) in [
           ('name', 'Name'),
           ('height', 'Height (cm)'),
@@ -597,6 +628,7 @@ class _ProfileState extends State<Profile> {
             validator: (v) => v == null ? 'Choose an option' : null,
           ),
         gap,
+        if (widget.showAppearance) ...[
         const Text('APPEARANCE'),
         const SizedBox(height: 8),
         SegmentedButton<int>(
@@ -613,6 +645,7 @@ class _ProfileState extends State<Profile> {
           },
         ),
         gap,
+        ],
         if (validationMessage != null) ...[
           Semantics(
             liveRegion: true,
@@ -634,7 +667,7 @@ class _ProfileState extends State<Profile> {
             return;
           }
           state.save();
-          for (final key in ['name', 'height', 'weight', 'dob', 'sex', 'goal', 'theme']) {
+          for (final key in ['name', 'height', 'weight', 'dob', 'sex', 'goal', if (widget.showAppearance) 'theme']) {
             if (draft.containsKey(key)) widget.d[key] = draft[key];
           }
           widget.done();

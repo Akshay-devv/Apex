@@ -252,8 +252,8 @@ class _SyncPanelState extends State<SyncPanel> {
         SyncPhase.queued => 'Saved on phone. Sync pending.',
         SyncPhase.syncing => 'Syncing…',
         SyncPhase.offline => sync.pending ? 'Saved on phone. Retrying sync.' : 'Cloud unavailable. Showing saved data.',
-        SyncPhase.newer => 'New data available. Open Profile to review.',
-        SyncPhase.conflict => 'Conflicting changes. Open Profile to review.',
+        SyncPhase.newer => 'New data available. Open Settings to review.',
+        SyncPhase.conflict => 'Conflicting changes. Open Settings to review.',
         SyncPhase.blocked => 'Sync paused. Check your data and export a backup.',
       };
       if (!widget.account && !sync.hasRemoteChange && sync.phase != SyncPhase.offline &&
@@ -261,7 +261,7 @@ class _SyncPanelState extends State<SyncPanel> {
       final enabled = !widget.locked && !waiting && !sync.busy;
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (widget.account) ...[
-          display('Account', 29), Text(widget.email), const SizedBox(height: 6),
+          const ApexSectionLabel('Account'), Text(widget.email), const SizedBox(height: 6),
         ],
         Row(children: [
           Icon(sync.hasRemoteChange ? Icons.warning_amber : Icons.cloud_outlined, color: flame),
@@ -295,7 +295,7 @@ class _SyncPanelState extends State<SyncPanel> {
             'Sign out', widget.signOut) : null, child: const Text('Sign out')),
           if (sync.pending) const Text('Finish syncing before signing out.'),
           if (error != null) Text(error!),
-          const Divider(), gap,
+          const Divider(), const SizedBox(height: 8),
         ],
       ]);
     });

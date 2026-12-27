@@ -26,7 +26,7 @@ An Android fitness companion with offline workout logging that brings workouts, 
 
 ---
 
-> **Cloud onboarding beta** · [Configure Supabase and Google](docs/cloud-setup.md) before running this branch. The published V.0 APK remains offline-only.
+> **Cloud beta 2** · [Configure Supabase and Google](docs/cloud-setup.md) before running this branch. The published V.0 APK remains offline-only.
 
 ## Why APEX?
 
@@ -185,7 +185,7 @@ The [V.0 app build](https://github.com/Akshay-devv/Apex/actions/runs/51961477001
 | --- | --- | --- |
 | **V.0 — Foundation Preview** | Local fitness diary, core modules and Summit brand | Preview |
 | **Next — Stabilisation** | Real-world testing, usability improvements, reliability and permanent release signing | Planned |
-| **Cloud beta** | Google sign-in, cloud journal and offline workout sync | In testing |
+| **Cloud beta** | Google sign-in, cloud journal, offline workout sync, and simplified Settings, Fuel and Health | In testing |
 | **Smart nutrition** | Expanded food catalogue, barcode scanning and faster meal logging | Proposed |
 | **Intelligence** | Personalised trends and progression insights | Proposed |
 | **Connect & community** | Compatible wearable integrations, shared routines and private challenges | Future exploration |

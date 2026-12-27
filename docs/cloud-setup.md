@@ -52,6 +52,8 @@ Before changing installations, create an encrypted .apex export from Profile > B
 
 ## 5. Device acceptance checks
 
+Beta 2: Verify the Settings page, edit personal details, switch theme, expand each permission section, and open backup without re-entering onboarding. In Fuel, expand each meal for individual records; test food edit, delete, saved meals, optional targets and quick water. In Health, switch between Sleep, Recovery and Activity and expand histories and automatic tracking settings. Verify both themes on a narrow phone.
+
 1. Use test account A to cancel sign-in, retry, complete the required profile and save. Check Profile for sync status. Sign in on a second device and verify that setup is skipped.
 2. On the first device enable airplane mode, log and edit sets, close and reopen APEX, and check the active session. Reconnect, keep APEX open for at least 30 seconds, and verify the set count and history on both phones. Check **Sync now** if needed.
 3. Edit the same journal independently on two phones. Verify that a conflict is surfaced and neither copy is silently replaced. Export each copy before choosing a winner. The beta resolves the entire journal, not individual fields.

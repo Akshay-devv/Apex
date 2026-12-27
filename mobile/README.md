@@ -2,6 +2,13 @@
 
 Set up the [cloud beta](../docs/cloud-setup.md) first. Google sign-in and a configured Supabase backend are required. Fitness records sync to the signed-in account. V.0 was offline-only.
 
+## Beta 2 interface refresh
+
+- Profile opens Settings after onboarding. Personal details use a separate editor; theme, account sync, sign-out, permission controls and backup are accessible from Settings.
+- Fuel puts energy, macros and quick water logging first. Expand a meal to add, edit, delete, save or reuse its entries. Progress bars appear only for explicitly set targets.
+- Health separates Sleep, Recovery and Activity. Optional phone estimates, Health Connect permissions and seven-day histories are expandable. Manual logging remains available without device permissions.
+- No journal schema, database migration or new permissions are required for this update.
+
 ## Current training features
 
 - Editable seven-day programme, including rest days; default is the six-day PPL split. Edit each day via its pencil button.
@@ -25,7 +32,7 @@ Set up the [cloud beta](../docs/cloud-setup.md) first. Google sign-in and a conf
 - Optional phone-based estimate on Android 9+: APEX requests Android Usage access only after user enables the feature and opens Settings. Android retains usage events for a few days; the app imports up to the most recent three completed windows after opt-in/current schedule change, on launch, resume or refresh. No always-running service. Uses [UsageStatsManager](https://developer.android.com/reference/android/app/usage/UsageStatsManager) and [screen state events](https://developer.android.com/reference/android/app/usage/UsageEvents.Event) (on or off/ambient). No app names, messages, location, screenshots or raw events are stored or transferred. Only nightly aggregate minutes and the window timestamps are persisted.
 - Estimate equals the summed non-interactive time within the scheduled window. Missing initial state and recorded shutdown/startup gaps prevent an estimate. Unobserved OEM event loss, abrupt shutdown, other devices, or inaccurate clock/time-zone changes may still affect estimates. Phone inactivity does not measure actual sleep, stages or wakefulness. Manual duration takes priority, and deleted estimates are not re-imported. The current device time zone is used to calculate recent scheduled windows.
 - Optional daily self-ratings for energy, muscle soreness and feeling rested. No medical/recovery readiness score. Date navigation and a seven-day sleep history. Home shows actual logged sleep or labeled estimate and check-in energy.
-- Profile remains accessible from the top-right icon. The Home, Train, Fuel, Health and Progress tabs are the V1 navigation; workout history is within Progress.
+- Settings remains accessible from the top-right profile icon. The Home, Train, Fuel, Health and Progress tabs are the V1 navigation; workout history is within Progress.
 
 ## Activity features
 
