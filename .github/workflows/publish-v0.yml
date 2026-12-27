@@ -1,0 +1,53 @@
+name: Publish APEX V.0 preview
+
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-v0.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: apex-v0-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: '51961477001'
+      APP_SHA: 'a0d03dc8830f554608575790194a5a3599558f2d'
+      RELEASE_SHA: 'ea08f7a4ef8256396ebd09d0657920f75d8365bd'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 'ea08f7a4ef8256396ebd09d0657920f75d8365bd'
+          persist-credentials: false
+      - name: Publish verified preview APK and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "V.0 already exists; leaving it untouched."
+            exit 0
+          fi
+          status="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '.conclusion')"
+          source_sha="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq '.head_sha')"
+          test "$status" = success
+          test "$source_sha" = "$APP_SHA"
+          mkdir -p "$RUNNER_TEMP/apex-v0"
+          gh run download "$SOURCE_RUN" --repo "$GITHUB_REPOSITORY" --name apex-debug-apk --dir "$RUNNER_TEMP/apex-v0"
+          cd "$RUNNER_TEMP/apex-v0"
+          test -s app-debug.apk
+          mv app-debug.apk apex-v0-debug.apk
+          sha256sum apex-v0-debug.apk > SHA256SUMS.txt
+          gh release create v0 apex-v0-debug.apk SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" \
+            --title "APEX V.0 — Foundation Preview" --prerelease \
+            --notes-file "$GITHUB_WORKSPACE/docs/releases/V.0.md"
