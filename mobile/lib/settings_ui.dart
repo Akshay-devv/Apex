@@ -86,7 +86,42 @@ class SettingsPage extends StatelessWidget {
       ], subtitle: account == null ? 'Local journal' : 'Cloud journal · offline working copy'),
       const Divider(),
       const ApexSectionLabel('About'),
-      const Text('APEX 1.1 · Cloud beta 2'),
+      const Text('APEX 1.1 · Cloud beta 3'),
+      const SizedBox(height: 20),
+      const Divider(),
+      const CreatorCredit(),
     ]);
+  }
+}
+
+/// A quiet signature at the end of Settings, with a readable screen-reader label.
+class CreatorCredit extends StatelessWidget {
+  const CreatorCredit({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurfaceVariant;
+    return Semantics(
+      key: const ValueKey('creator-credit'),
+      label: 'Made with love by Akshay Balaji',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          runSpacing: 4,
+          children: [
+            Text('Made with', style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+            const Icon(Icons.favorite, color: flame, size: 15),
+            Text('by', style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+            Text('Akshay Balaji', style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurface, fontWeight: FontWeight.w600)),
+          ],
+        ),
+      ),
+    );
   }
 }

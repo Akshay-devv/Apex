@@ -179,4 +179,26 @@ void main() {
     expect(find.text('SETTINGS'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Creator credit is readable at the bottom of Settings in both themes', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 780);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    for (final theme in [1, 2]) {
+      await tester.pumpWidget(Apex(sample()..['theme'] = theme, key: ValueKey(theme)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Profile'));
+      await tester.pumpAndSettle();
+      final credit = find.byKey(const ValueKey('creator-credit'));
+      await tester.ensureVisible(credit);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(credit).top, greaterThanOrEqualTo(tester.getRect(find.byType(AppBar)).bottom));
+      expect(tester.getRect(credit).bottom, lessThanOrEqualTo(tester.getRect(find.byType(NavigationBar)).top));
+      expect(find.descendant(of: credit, matching: find.text('Akshay Balaji')), findsOneWidget);
+      expect(find.descendant(of: credit, matching: find.byIcon(Icons.favorite)), findsOneWidget);
+      expect(tester.widget<Semantics>(credit).properties.label, 'Made with love by Akshay Balaji');
+      expect(tester.takeException(), isNull);
+    }
+  });
 }
