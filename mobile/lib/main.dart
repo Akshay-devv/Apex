@@ -265,12 +265,13 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                 Row(
                   children: [
                     display('Apex', 26),
-                    const Spacer(),
-                    Text(
-                      MaterialLocalizations.of(
-                        ctx,
-                      ).formatShortDate(now).toUpperCase(),
-                    ),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(
+                      MaterialLocalizations.of(ctx).formatShortDate(now).toUpperCase(),
+                      textAlign: TextAlign.end,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    )),
                     if (!first)
                       IconButton(
                         tooltip: tab == 5 ? 'Close settings' : 'Profile',
