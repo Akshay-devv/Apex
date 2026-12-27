@@ -4,7 +4,7 @@ This branch needs a dedicated Supabase project with Google enabled. Use test acc
 
 ## 1. Database
 
-In a new APEX Supabase project, run [the migration](../supabase/migrations/202612270001_apex.sql) once in the SQL editor. The schema links each journal to an Auth user. Row-level security restricts reads to its owner. The only client write endpoint checks the authenticated user and expected revision. No client gets an admin key.
+The APEX beta database already has this migration. Only for a separate, empty Supabase project, run [the migration](../supabase/migrations/20261227134121_apex.sql) once in the SQL editor. The schema links each journal to an Auth user. Row-level security restricts reads to its owner. The only client write endpoint checks the authenticated user and expected revision. No client gets an admin key.
 
 The SQL in `supabase/tests/check.sql` is for a disposable CI database only. It creates mock Auth roles and must never be run on the hosted project.
 
@@ -23,16 +23,16 @@ Official references: [Google provider](https://supabase.com/docs/guides/auth/soc
 
 ## 3. Configure an APK
 
-For GitHub Actions, add these two **repository variables** under [Settings > Secrets and variables > Actions > Variables](https://github.com/Akshay-devv/Apex/settings/variables/actions). These are intentionally public client settings.
+The original APEX repository uses the hosted beta project’s public client configuration in `mobile/config/apex-beta.json` for debug builds. This contains only the project URL and a publishable key. Google must still be configured in the dashboard. For a fork, a signed release or to override the beta project, add these two **repository variables** under [Settings > Secrets and variables > Actions > Variables](https://github.com/Akshay-devv/Apex/settings/variables/actions). These are intentionally public client settings.
 
 | Variable | Value |
 | --- | --- |
 | SUPABASE_URL | Project URL, e.g. https://PROJECT_REF.supabase.co |
 | SUPABASE_PUBLISHABLE_KEY | Public key starting with sb_publishable_ |
 
-Run **APEX Android Build** manually on `feature/cloud-onboarding`. Use the newly generated APK artifact. CI runs without settings still compile the app for checks, but display a setup message and cannot sign in. The signed release workflow requires configuration.
+Run **APEX Android Build** manually on `feature/cloud-onboarding`. Use the newly generated APK artifact. The signed release workflow requires configuration.
 
-For local development in PowerShell, set those two environment variables to the same public values, then run from the repository root:
+For local beta testing in the mobile directory use `flutter run --dart-define-from-file=config/apex-beta.json`. For a separate backend in PowerShell, set those two environment variables to the same public values, then run from the repository root:
 
 ```powershell
 Set-Location mobile

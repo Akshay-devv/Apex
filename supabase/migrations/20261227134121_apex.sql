@@ -17,7 +17,10 @@ create policy read_own_journal on public.apex_journals
 
 -- Single writer endpoint. A duplicate after a lost response acknowledges the
 -- previous revision. Any other stale update fails without changing either copy.
-create function public.apex_save(p_owner uuid, p_base bigint, p_mutation uuid, p_journal jsonb)
+create schema apex_private;
+revoke all on schema apex_private from public, anon, authenticated;
+grant usage on schema apex_private to authenticated;
+create function apex_private.save_journal(p_owner uuid, p_base bigint, p_mutation uuid, p_journal jsonb)
 returns bigint language plpgsql security definer set search_path = '' as $$
 declare
   uid uuid := auth.uid();
@@ -47,6 +50,15 @@ begin
   end if;
   return coalesce(saved, -1);
 end;
+$$;
+revoke all on function apex_private.save_journal(uuid,bigint,uuid,jsonb) from public, anon, authenticated;
+grant execute on function apex_private.save_journal(uuid,bigint,uuid,jsonb) to authenticated;
+
+-- The exposed API runs as the caller. Keep the narrowly scoped writer outside
+-- the Data API and enforce ownership inside it even when called directly.
+create function public.apex_save(p_owner uuid, p_base bigint, p_mutation uuid, p_journal jsonb)
+returns bigint language sql security invoker set search_path = '' as $$
+  select apex_private.save_journal(p_owner, p_base, p_mutation, p_journal);
 $$;
 revoke all on function public.apex_save(uuid,bigint,uuid,jsonb) from public, anon, authenticated;
 grant execute on function public.apex_save(uuid,bigint,uuid,jsonb) to authenticated;

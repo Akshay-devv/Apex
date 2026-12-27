@@ -66,10 +66,14 @@ jobs:
 
       - name: Build Android APK
         run: |
-          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_PUBLISHABLE_KEY" ]]; then
-            echo "::warning::Unconfigured CI build. Google sign-in disabled."
+          if [[ -z "$SUPABASE_URL" && -z "$SUPABASE_PUBLISHABLE_KEY" && "$GITHUB_REPOSITORY" == "Akshay-devv/Apex" && "${{ github.event.pull_request.head.repo.fork }}" != "true" ]]; then
+            flutter build apk --debug --dart-define-from-file=config/apex-beta.json
+          elif [[ "$SUPABASE_URL" == https://*.supabase.co && "$SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]; then
+            flutter build apk --debug --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
+          else
+            echo "::error::Set both public Supabase variables for this build."
+            exit 1
           fi
-          flutter build apk --debug --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

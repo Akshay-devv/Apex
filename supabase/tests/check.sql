@@ -7,7 +7,7 @@ create function auth.uid() returns uuid language sql stable as
   $$ select current_setting('request.jwt.claim.sub', true)::uuid $$;
 grant usage on schema auth to authenticated;
 insert into auth.users values ('11111111-1111-4111-8111-111111111111'),('22222222-2222-4222-8222-222222222222');
-\ir ../migrations/202612270001_apex.sql
+\ir ../migrations/20261227134121_apex.sql
 set role authenticated;
 set request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
 do $$
@@ -32,6 +32,9 @@ begin
     delete from public.apex_journals;
     raise exception 'Direct delete succeeded';
   exception when insufficient_privilege then null; end;
+  assert not has_schema_privilege('anon','apex_private','USAGE');
+  assert not has_function_privilege('anon','apex_private.save_journal(uuid,bigint,uuid,jsonb)','EXECUTE');
+  assert not (select prosecdef from pg_proc where oid = 'public.apex_save(uuid,bigint,uuid,jsonb)'::regprocedure);
   assert not has_function_privilege('anon','public.apex_save(uuid,bigint,uuid,jsonb)','EXECUTE');
   assert not has_table_privilege('anon','public.apex_journals','SELECT');
 end $$;
