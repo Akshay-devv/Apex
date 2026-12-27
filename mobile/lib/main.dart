@@ -255,6 +255,32 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
         final now = DateTime.now();
         final first = d['name'] == null;
         return Scaffold(
+          appBar: AppBar(
+            automaticallyImplyLeading: false,
+            titleSpacing: 20,
+            title: Row(children: [
+              display('Apex', 26),
+              const SizedBox(width: 8),
+              Expanded(child: Text(
+                MaterialLocalizations.of(ctx).formatShortDate(now).toUpperCase(),
+                style: Theme.of(ctx).textTheme.bodyMedium,
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              )),
+              if (!first)
+                IconButton(
+                  tooltip: tab == 5 ? 'Close settings' : 'Profile',
+                  onPressed: () => setState(() => tab = tab == 5 ? 0 : 5),
+                  icon: Icon(tab == 5 ? Icons.close : Icons.account_circle_outlined),
+                ),
+            ]),
+            bottom: const PreferredSize(
+              preferredSize: Size.fromHeight(1),
+              child: Padding(padding: EdgeInsets.symmetric(horizontal: 20),
+                child: Divider(height: 1)),
+            ),
+          ),
           body: SafeArea(
             child: ListView(
               key: ValueKey(
@@ -262,26 +288,6 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
               ),
               padding: const EdgeInsets.all(20),
               children: [
-                Row(
-                  children: [
-                    display('Apex', 26),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(
-                      MaterialLocalizations.of(ctx).formatShortDate(now).toUpperCase(),
-                      textAlign: TextAlign.end,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    )),
-                    if (!first)
-                      IconButton(
-                        tooltip: tab == 5 ? 'Close settings' : 'Profile',
-                        onPressed: () => setState(() => tab = tab == 5 ? 0 : 5),
-                        icon: Icon(tab == 5 ? Icons.close : Icons.account_circle_outlined),
-                      ),
-                  ],
-                ),
-                const Divider(),
-                gap,
                 if (failed)
                   TextButton(
                     onPressed: save,

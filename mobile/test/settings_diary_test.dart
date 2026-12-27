@@ -173,8 +173,10 @@ void main() {
     expect(tester.takeException(), isNull);
     await tapVisible(tester, find.widgetWithText(ChoiceChip, 'Activity'));
     expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Profile').hitTestable(), findsOneWidget);
     await tester.tap(find.byTooltip('Profile'));
     await tester.pumpAndSettle();
+    expect(find.text('SETTINGS'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
