@@ -158,7 +158,7 @@ class _HealthPageState extends State<HealthPage> {
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Estimate from phone inactivity'),
-        subtitle: const Text('Optional. Only completed windows after enabling are imported.'),
+        subtitle: const Text('Optional. Nightly estimates sync to your cloud account.'),
         value: store.automatic,
         onChanged: (enabled) {
           store.setAutomatic(enabled, DateTime.now());

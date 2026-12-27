@@ -14,6 +14,10 @@ import 'activity.dart';
 import 'progress.dart';
 import 'progress_ui.dart';
 import 'backup_ui.dart';
+import 'cloud_backend.dart';
+import 'cloud_sync.dart';
+import 'cloud_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase, SupabaseClient, FlutterAuthClientOptions, AuthFlowType;
 
 const channel = MethodChannel('dev.akshay.apex/state');
 const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -34,20 +38,28 @@ Future<void> main() async {
       'Anton',
     ], await rootBundle.loadString('assets/OFL.txt'));
   });
-  try {
-    final data = jsonDecode((await channel.invokeMethod<String>('load'))!);
-    runApp(Apex(data));
-  } catch (_) {
-    runApp(
-      const MaterialApp(
-        home: Scaffold(
-          body: Center(
-            child: Text('Could not open your profile. Restart APEX.'),
-          ),
+  SupabaseClient? client;
+  if (configured) {
+    try {
+      final instance = await Supabase.initialize(
+        url: projectUrl,
+        publishableKey: publicKey,
+        debug: false,
+        authOptions: FlutterAuthClientOptions(
+          authFlowType: AuthFlowType.pkce, localStorage: SessionVault(),
         ),
-      ),
-    );
+      );
+      client = instance.client;
+    } catch (_) {
+      // Fail closed. Never open another account or upload the legacy row.
+    }
   }
+  runApp(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: style(Brightness.light), darkTheme: style(Brightness.dark),
+    home: CloudGate(client, (data, sync, email, suggestedName, signOut) =>
+      Apex(data, sync: sync, email: email, suggestedName: suggestedName, signOut: signOut)),
+  ));
 }
 
 ThemeData style(Brightness brightness) {
@@ -67,7 +79,10 @@ ThemeData style(Brightness brightness) {
 
 class Apex extends StatefulWidget {
   final Map<String, dynamic> data;
-  const Apex(this.data, {super.key});
+  final JournalSync? sync;
+  final String? email, suggestedName;
+  final Future<void> Function()? signOut;
+  const Apex(this.data, {this.sync, this.email, this.suggestedName, this.signOut, super.key});
   @override
   State<Apex> createState() => _ApexState();
 }
@@ -131,16 +146,41 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   }
 
   Future<void> queue = Future.value();
+  int outstanding = 0;
+  Future<void> persist(String snapshot) async {
+    final sync = widget.sync;
+    if (sync == null) {
+      await channel.invokeMethod('save', snapshot);
+    } else {
+      await sync.save(snapshot);
+      unawaited(sync.sync());
+    }
+  }
+
+  void loadCloudCopy() {
+    setState(() {
+      _data = widget.sync!.snapshot;
+      tab = 0;
+      showingHistory = false;
+      importingHealth = syncingSteps = false;
+      healthStatus = stepsStatus = '';
+    });
+  }
+
   void save() {
     if (restoring) return;
     setState(() {});
+    outstanding++;
     final snapshot = jsonEncode(d);
     queue = queue.then((_) async {
       try {
-        await channel.invokeMethod('save', snapshot);
+        await persist(snapshot);
         if (mounted && failed) setState(() => failed = false);
       } catch (_) {
         if (mounted) setState(() => failed = true);
+      } finally {
+        outstanding--;
+        if (mounted && widget.sync != null) setState(() {});
       }
     });
   }
@@ -151,7 +191,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
     try {
       // All earlier writes must finish before atomically replacing the row.
       await queue;
-      await channel.invokeMethod('save', jsonEncode(next));
+      await persist(jsonEncode(next));
       if (!mounted) return;
       setState(() {
         _data = next;
@@ -221,18 +261,21 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                     onPressed: save,
                     child: const Text('Changes unsaved. Tap to retry.'),
                   ),
+                if (widget.sync != null)
+                  SyncPanel(widget.sync!, widget.email!, widget.signOut!, loadCloudCopy,
+                    account: first || tab == 5, locked: restoring || failed || outstanding > 0 || importingHealth || syncingSteps),
                 if (first || tab == 5) ...[
                   if (first)
                     TextButton(onPressed: () => openBackup(ctx), child: const Text('Restore existing backup')),
                   Profile(d, () {
                     tab = 0;
                     save();
-                  }, save),
+                  }, save, suggestedName: widget.suggestedName),
                   if (!first) ...[
                     gap,
                     OutlinedButton(onPressed: () => openBackup(ctx), child: const Text('Backup & restore')),
                     const SizedBox(height: 12),
-                    const Text('APEX 1.0'),
+                    const Text('APEX 1.1 • Cloud beta'),
                   ],
                 ] else if (tab == 2)
                   FuelPage(FuelStore(d), save)
@@ -480,7 +523,8 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
 class Profile extends StatefulWidget {
   final Map<String, dynamic> d;
   final VoidCallback done, save;
-  const Profile(this.d, this.done, this.save, {super.key});
+  final String? suggestedName;
+  const Profile(this.d, this.done, this.save, {this.suggestedName, super.key});
   @override
   State<Profile> createState() => _ProfileState();
 }
@@ -503,7 +547,7 @@ class _ProfileState extends State<Profile> {
           ('weight', 'Weight (kg)'),
         ])
           TextFormField(
-            initialValue: draft[key],
+            initialValue: draft[key] ?? (key == 'name' ? widget.suggestedName : null),
             decoration: InputDecoration(labelText: label),
             keyboardType: key == 'name'
                 ? TextInputType.name

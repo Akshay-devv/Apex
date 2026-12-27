@@ -15,6 +15,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_PUBLISHABLE_KEY: ${{ vars.SUPABASE_PUBLISHABLE_KEY }}
     defaults:
       run:
         working-directory: mobile
@@ -62,7 +65,11 @@ jobs:
           java -cp "$RUNNER_TEMP/apex-crypto-tests" BackupCipherCheck
 
       - name: Build Android APK
-        run: flutter build apk --debug
+        run: |
+          if [[ -z "$SUPABASE_URL" || -z "$SUPABASE_PUBLISHABLE_KEY" ]]; then
+            echo "::warning::Unconfigured CI build. Google sign-in disabled."
+          fi
+          flutter build apk --debug --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4

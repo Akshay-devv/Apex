@@ -151,7 +151,7 @@ class _ActivityPanelState extends State<ActivityPanel> {
       SwitchListTile(contentPadding: EdgeInsets.zero,
         value: store.enabled,
         title: const Text('Sync Health Connect'),
-        subtitle: const Text('Read-only import of steps from the latest seven days, including today.'),
+        subtitle: const Text('Read-only import for seven days. Daily totals sync to your cloud account.'),
         onChanged: (value) {
           store.setEnabled(value);
           changed();

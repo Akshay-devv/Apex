@@ -36,7 +36,42 @@ class MainActivity : FlutterActivity() {
                 try {
                     openOrCreateDatabase("apex.db", MODE_PRIVATE, null).use { db ->
                         db.execSQL("CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS cloud_cache(account TEXT PRIMARY KEY, data BLOB NOT NULL)")
                         when (call.method) {
+                            "cacheRead" -> {
+                                // Bounded chunks avoid Android CursorWindow limits on long histories.
+                                val bytes = java.io.ByteArrayOutputStream()
+                                val account = call.arguments as String
+                                while (true) {
+                                    val part = db.rawQuery(
+                                        "SELECT substr(data, ?, 262144) FROM cloud_cache WHERE account=?",
+                                        arrayOf((bytes.size() + 1).toString(), account)
+                                    ).use { if (it.moveToFirst()) it.getBlob(0) else null } ?: break
+                                    bytes.write(part)
+                                    if (part.size < 262144) break
+                                }
+                                result.success(if (bytes.size() == 0) null else bytes.toString("UTF-8"))
+                            }
+                            "cacheWrite" -> {
+                                val key = requireNotNull(call.argument<String>("account"))
+                                val payload = requireNotNull(call.argument<String>("payload"))
+                                db.beginTransaction()
+                                try {
+                                    db.execSQL("INSERT OR REPLACE INTO cloud_cache VALUES (?,?)",
+                                        arrayOf(key, payload.toByteArray(Charsets.UTF_8)))
+                                    if (call.argument<Boolean>("claim") == true) {
+                                        db.execSQL("DELETE FROM state WHERE id=1")
+                                    }
+                                    db.setTransactionSuccessful()
+                                } finally {
+                                    db.endTransaction()
+                                }
+                                result.success(null)
+                            }
+                            "cacheClear" -> {
+                                db.delete("cloud_cache", "account=?", arrayOf(call.arguments as String))
+                                result.success(null)
+                            }
                             "load" -> db.rawQuery("SELECT data FROM state WHERE id=1", null).use {
                                 result.success(if (it.moveToFirst()) it.getString(0) else "{}")
                             }
