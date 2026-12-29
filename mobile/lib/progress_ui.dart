@@ -68,6 +68,16 @@ class _ProgressPageState extends State<ProgressPage> {
     final past = prior.series(ProgressMetric.workouts).total!.toInt();
     final sets = current.series(ProgressMetric.sets).total!.toInt();
     final delta = total - past;
+    final insights = <String>[];
+    for (final m in [ProgressMetric.sleep, ProgressMetric.protein, ProgressMetric.steps]) {
+      final a = current.series(m), b = prior.series(m);
+      if (a.count < 3 || b.count < 3) continue;
+      final difference = a.average! - b.average!;
+      if (difference.abs() < (m == ProgressMetric.sleep ? 0.1 : 1)) continue;
+      insights.add('${m.label} averaged ${progressValue(m, difference.abs())} '
+        '${difference > 0 ? "higher" : "lower"} across ${a.count} logged days vs ${b.count} before.'
+        '${m == ProgressMetric.sleep ? " Includes manual or estimated sleep." : ""}');
+    }
     return [
       display('Apex insights', 26),
       const SizedBox(height: 8),
@@ -75,6 +85,10 @@ class _ProgressPageState extends State<ProgressPage> {
         '$total workouts · $sets sets · ' + (past == 0 ? 'First active period in this comparison.' :
           delta == 0 ? 'Same session count as the previous period.' :
           '${delta.abs()} ${delta > 0 ? "more" : "fewer"} than the previous $days days.')),
+      if (insights.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text(insights.first),
+      ],
       ApexDisclosure('Compare periods', [
         for (final m in [ProgressMetric.workouts,ProgressMetric.sets,ProgressMetric.volume,
           ProgressMetric.sleep,ProgressMetric.protein,ProgressMetric.steps])

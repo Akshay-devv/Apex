@@ -72,6 +72,7 @@ void _entry(Object? value) {
 void _workout(Object? value, {bool active = false}) {
   final w = _map(value);
   _require(_text(w['title']));
+  if (w['slot'] != null) _require(_int(w['slot'],1,7));
   final sets = _list(w['sets']);
   for (final entry in sets) {
     final e = _map(entry);
@@ -113,6 +114,13 @@ void validateState(Map<String, dynamic> data) {
     'Weight maintenance', 'Strength', 'Endurance', 'General fitness',
   ].contains(data['goal']));
   if (data['theme'] != null) _require(_int(data['theme'], 0, 2));
+  if (data.containsKey('alerts')) {
+    final alerts = _map(data['alerts']);
+    for (final key in ['live','rest','train','water','bed','recap']) {
+      if (alerts.containsKey(key)) _require(alerts[key] is bool);
+      if (alerts.containsKey('${key}Time')) _require(_int(alerts['${key}Time'],0,1439));
+    }
+  }
   if (data.containsKey('history')) {
     for (final item in _list(data['history'])) { _workout(item); }
   }

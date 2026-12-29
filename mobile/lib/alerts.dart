@@ -15,12 +15,12 @@ const alertTypes = {
 
 Map<String, dynamic> alertPayload(Map<String,dynamic> data, DateTime now) {
   final prefs = data['alerts'];
-  if (prefs is! Map) return {};
+  if (prefs is! Map || !alertTypes.keys.any((k) => prefs[k] == true)) return {};
   final w = data['active'];
   final plan = weeklyProgramme(data['programme']);
   final history = data['history'] as List? ?? [];
   final done = completions(history, plan, now);
-  final last = completions(history, plan, DateTime(now.year, now.month, now.day - 7));
+  final last = completions(history, plan, DateTime(now.year, now.month, now.day - now.weekday));
   final moves = w is Map ? sessionExercises(w) : <ExerciseSpec>[];
   final current = moves.isEmpty ? null : moves[(w['index'] as int? ?? 0).clamp(0,moves.length-1)];
   return {
