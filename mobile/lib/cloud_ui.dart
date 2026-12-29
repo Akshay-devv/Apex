@@ -1,3 +1,4 @@
+import 'alerts.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
@@ -67,6 +68,7 @@ class _CloudGateState extends State<CloudGate> with WidgetsBindingObserver {
   }
 
   Future<void> open(String? id) async {
+    if (mounted && (id == null || id != owner)) unawaited(syncAlerts({}));
     if (!mounted) return;
     sync?.dispose();
     final session = id == null ? null : JournalSync(

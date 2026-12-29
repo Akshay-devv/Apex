@@ -4,6 +4,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'training.dart';
+import 'week.dart';
+import 'alerts.dart';
 import 'apex_ui.dart';
 import 'training_ui.dart';
 import 'fuel.dart';
@@ -94,6 +96,18 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   List get history => d['history'] ??= [];
   Map? get active => d['active'];
   List<Routine> get programme => weeklyProgramme(d['programme']);
+  Timer? rollover;
+  void scheduleRollover() {
+    rollover?.cancel();
+    final now = DateTime.now();
+    rollover = Timer(DateTime(now.year, now.month, now.day + 1).difference(now), () {
+      if (!mounted) return;
+      setState(() {});
+      syncAlerts(d);
+      scheduleRollover();
+    });
+  }
+
   int tab = 0;
   bool showingHistory = false;
   bool restoring = false;
@@ -108,17 +122,18 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) { refreshHealth(); refreshSteps(); }
+      if (mounted) { scheduleRollover(); syncAlerts(d); refreshHealth(); refreshSteps(); }
     });
   }
   @override
   void dispose() {
+    rollover?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) { refreshHealth(); refreshSteps(); }
+    if (state == AppLifecycleState.resumed) { setState(() {}); scheduleRollover(); syncAlerts(d); refreshHealth(); refreshSteps(); }
   }
   Future<void> refreshHealth() async {
     if (!mounted || restoring || importingHealth || !HealthStore(d).automatic) return;
@@ -161,6 +176,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   void loadCloudCopy() {
     setState(() {
       _data = widget.sync!.snapshot;
+      syncAlerts(d);
       tab = 0;
       showingHistory = false;
       importingHealth = syncingSteps = false;
@@ -171,6 +187,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   void save() {
     if (restoring) return;
     setState(() {});
+    syncAlerts(d);
     outstanding++;
     final snapshot = jsonEncode(d);
     queue = queue.then((_) async {
@@ -196,6 +213,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _data = next;
+        syncAlerts(d);
         tab = 0;
         showingHistory = false;
         failed = false;
@@ -254,6 +272,8 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
       builder: (ctx) {
         final now = DateTime.now();
         final first = d['name'] == null;
+        final done = completions(history, programme, now);
+        final total = programme.where((r) => !r.rest).length;
         return Scaffold(
           appBar: AppBar(
             automaticallyImplyLeading: false,
@@ -327,11 +347,13 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                   ] else
                     ProgressPage(d, save, () => setState(() => showingHistory = true)),
                 ] else if (tab == 1 && active != null)
-                  Workout(active!, history, save, finishWorkout)
+                  Workout(active!, history, save, finishWorkout, library: library,
+                    slot: slotFor(active!, programme), updateProgramme: updateProgramme)
                 else if (tab == 1) ...[
                   display('My programme'),
                   const SizedBox(height: 8),
-                  const Text('Tap a workout to start, or edit a day with the pencil.'),
+                  Text('${done.length} / $total COMPLETED THIS WEEK'),
+                  ApexTargetBar(done.length.toDouble(), total.toDouble(), 'Weekly workouts'),
                   gap,
                   for (final routine in programme) ...[
                     const Divider(),
@@ -340,14 +362,19 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                       leading: Text(days[routine.day - 1].toUpperCase()),
                       title: display(routine.title, 23),
                       subtitle: Text(
+                        done.containsKey(routine.day) ? 'Completed · View summary' :
                         routine.rest ? 'Rest day' : '${routine.exercises.length} exercises',
                       ),
-                      trailing: IconButton(
+                      trailing: done.containsKey(routine.day)
+                          ? const Icon(Icons.check_circle, color: Colors.green, semanticLabel: 'Completed')
+                          : IconButton(
                         tooltip: 'Edit ${days[routine.day - 1]} programme',
                         icon: const Icon(Icons.edit_outlined),
                         onPressed: () => editRoutine(ctx, routine),
                       ),
-                      onTap: () => routine.rest
+                      onTap: () => done.containsKey(routine.day)
+                          ? showSummary(ctx, done[routine.day]!)
+                          : routine.rest
                           ? editRoutine(ctx, routine)
                           : start(routine),
                     ),
@@ -391,14 +418,28 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
       },
     ),
   );
+  void showSummary(BuildContext ctx, Map workout) {
+    showDialog<void>(context: ctx, builder: (c) => AlertDialog(
+      scrollable: true, title: Text(workout['title'].toString()),
+      content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text("Completed ${workout['date']} · Read only"),
+        const Divider(),
+        for (final entry in (workout['sets'] as List).whereType<Map>())
+          Text("${entry['name']} · ${exerciseSummary(entry)}"),
+      ]),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Close'))],
+    ));
+  }
+
   void start(Routine routine) {
+    if (completions(history, programme, DateTime.now()).containsKey(routine.day)) return;
     if (routine.rest) return;
     if (active == null) d['active'] = newWorkout(routine, DateTime.now());
     tab = 1;
     save();
   }
 
-  Future<void> editRoutine(BuildContext ctx, Routine routine) async {
+  List<ExerciseSpec> get library {
     final byKey = <String, ExerciseSpec>{};
     for (final exercise in [
       ...exerciseLibrary(),
@@ -411,16 +452,23 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
     ]) {
       byKey[exercise.key] = exercise;
     }
-    final library = byKey.values.toList()
+    return byKey.values.toList()
       ..sort((a, b) => a.name.compareTo(b.name));
+  }
+
+  Future<void> editRoutine(BuildContext ctx, Routine routine) async {
     final edited = await Navigator.of(ctx).push<Routine>(
       MaterialPageRoute(builder: (_) => RoutineEditor(routine, library)),
     );
     if (!mounted || edited == null) return;
+    updateProgramme(edited);
+    save();
+  }
+
+  void updateProgramme(Routine edited) {
     final list = programme;
     list[edited.day - 1] = edited;
     d['programme'] = list.map((r) => r.toJson()).toList();
-    save();
   }
 
   void finishWorkout(bool keep) {
@@ -433,6 +481,8 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
       completed['completedAt'] = now.toUtc().toIso8601String();
       if (elapsed != null) completed['durationSeconds'] = elapsed;
       completed.remove('restUntil');
+      final slot = slotFor(completed, programme);
+      if (slot != null) completed['slot'] = slot;
       history.add(completed);
       tab = 4;
       showingHistory = true;
@@ -443,6 +493,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
 
   List<Widget> home(DateTime date) {
     final today = programme[date.weekday - 1];
+    final done = completions(history, programme, date).containsKey(today.day);
     final rest = today.rest;
     final title = active?['title']?.toString() ?? today.title;
     final inProgress = active != null;
@@ -463,7 +514,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                   Text(
                     inProgress
                         ? 'SESSION IN PROGRESS'
-                        : rest
+                        : done ? 'COMPLETED THIS WEEK' : rest
                             ? 'REST DAY'
                             : '${today.exercises.length} EXERCISES',
                   ),
@@ -471,8 +522,8 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                   action(
                     inProgress
                         ? 'Resume workout'
-                        : rest ? 'Programme' : 'Start workout',
-                    () => inProgress || rest
+                        : done ? 'View programme' : rest ? 'Programme' : 'Start workout',
+                    () => inProgress || rest || done
                         ? setState(() => tab = 1)
                         : start(today),
                   ),

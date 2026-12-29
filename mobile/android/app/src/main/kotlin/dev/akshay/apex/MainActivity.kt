@@ -29,6 +29,18 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
         val messenger = engine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "dev.akshay.apex/alerts").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "sync" -> result.success(ApexAlerts.sync(this, org.json.JSONObject(call.arguments as Map<*, *>)))
+                    "permission" -> {
+                        ApexAlerts.request(this)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) { result.error("alerts", "Notifications unavailable", null) }
+        }
         stepsBridge = StepsBridge(this, messenger)
         backupBridge = BackupBridge(this, messenger)
         MethodChannel(messenger, "dev.akshay.apex/state", io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())

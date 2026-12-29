@@ -1,3 +1,4 @@
+import 'alerts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'activity.dart';
 import 'activity_ui.dart';
@@ -63,6 +64,8 @@ class SettingsPage extends StatelessWidget {
       const SizedBox(height: 12),
       const Divider(),
       const ApexSectionLabel('Permissions & connections'),
+      destination(Icons.notifications_outlined, 'Notifications', 'Workout, rest and daily reminders', () =>
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => AlertSettings(data, save)))),
       ApexDisclosure('Sleep tracking', [
         SleepConnection(health, save, refreshHealth, importingHealth, healthStatus),
       ], subtitle: health.automatic ? 'Phone estimates enabled' : 'Phone estimates off',
@@ -86,7 +89,7 @@ class SettingsPage extends StatelessWidget {
       ], subtitle: account == null ? 'Local journal' : 'Cloud journal · offline working copy'),
       const Divider(),
       const ApexSectionLabel('About'),
-      const Text('APEX 1.1 · Cloud beta 3'),
+      const Text('APEX 1.1 · Cloud beta 4'),
       const SizedBox(height: 20),
       const Divider(),
       const CreatorCredit(),
