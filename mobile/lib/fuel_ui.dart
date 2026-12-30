@@ -42,6 +42,34 @@ class _FuelPageState extends State<FuelPage> {
     changed();
   }
 
+  Future<void> copyMeal(String meal) async {
+    final source=await showDatePicker(context:context,firstDate:DateTime(1900),
+      lastDate:DateTime(date.year,date.month,date.day-1),
+      initialDate:DateTime(date.year,date.month,date.day-1));
+    if(!mounted||source==null)return;
+    final items=store.day(source).entries.where((e)=>e.meal==meal).toList();
+    if(items.isEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('No $meal logged that day.')));
+      return;
+    }
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(scrollable:true,
+      title:Text('Copy $meal?'),content:Text(items.map((e)=>'${e.food.name} · ${quantity(e.amount)} ${e.food.unit}').join('\n')),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Log again'))]));
+    if(!mounted||ok!=true)return;
+    final target=date;
+    final start=store.day(target).entries.length;
+    for(final e in items){store.addEntry(target,e);}
+    changed();
+    final snapshot=store.day(target).entries.map((e)=>e.toJson()).toString();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$meal copied. Tap any item to edit.'),
+      action:SnackBarAction(label:'Undo',onPressed:(){
+        if(!mounted||snapshot!=store.day(target).entries.map((e)=>e.toJson()).toString())return;
+        for(int i=0;i<items.length;i++){store.removeEntry(target,start);}
+        changed();
+      })));
+  }
+
   Future<void> addWater() async {
     final amount = await showDialog<double>(
       context: context,
@@ -123,18 +151,23 @@ class _FuelPageState extends State<FuelPage> {
         ]),
         const Divider(),
         FuelTotals(log, targets),
-        gap,
+        const SizedBox(height: 18),
         action('Log food', () => addFood('Breakfast')),
-        gap,
+        const SizedBox(height: 18),
         const Divider(),
         Row(children: [
-          Expanded(child: display('Water', 30)),
-          display('${quantity(log.waterTotal)} mL', 28),
+          const Icon(Icons.water_drop_outlined, size: 22),
+          const SizedBox(width: 8),
+          Expanded(child: display('Water', 27)),
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown,
+            child: display('${quantity(log.waterTotal)} mL', 28))),
         ]),
-        if (targets['water'] != null)
-          Text('Daily target: ${quantity(targets['water']!)} mL'),
-        const SizedBox(height: 10),
-        Wrap(spacing: 8, runSpacing: 8, children: [
+        if (targets['water'] != null) ...[
+          Text('of ${quantity(targets['water']!)} mL'),
+          ApexTargetBar(log.waterTotal, targets['water']!, 'Water target'),
+        ],
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, runSpacing: 4, children: [
           for (final ml in [250.0, 500.0])
             OutlinedButton(
               onPressed: () { store.addWater(date, ml); changed(); },
@@ -142,52 +175,64 @@ class _FuelPageState extends State<FuelPage> {
             ),
           OutlinedButton(onPressed: addWater, child: const Text('Custom')),
           if (log.water.isNotEmpty)
-            TextButton(onPressed: () { store.undoWater(date); changed(); },
-              child: const Text('Undo water')),
+            IconButton(tooltip: 'Undo water', icon: const Icon(Icons.undo),
+              onPressed: () { store.undoWater(date); changed(); }),
         ]),
-        gap,
+        const SizedBox(height: 16),
+        const Divider(),
+        Row(children: [
+          Expanded(child: display('Meals', 30)),
+          Text('${log.entries.length} items'),
+        ]),
         for (final meal in mealNames) ...[
           const Divider(),
-          Row(children: [
-            Expanded(child: display(meal, 25)),
-            Text('${quantity(log.entries.where((e) => e.meal == meal).fold(
-              const Nutrition.zero(), (a, b) => a + b.nutrition).energy)} kcal'),
-            IconButton(tooltip: 'Add to $meal', onPressed: () => addFood(meal),
-              icon: const Icon(Icons.add)),
-          ]),
-          for (var i = 0; i < log.entries.length; i++)
-            if (log.entries[i].meal == meal)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(log.entries[i].food.name),
-                subtitle: Text('${quantity(log.entries[i].amount)} ${log.entries[i].food.unit}'
-                    '  •  ${quantity(log.entries[i].nutrition.energy)} kcal'),
-                onTap: () => editFood(i, log.entries[i]),
-                trailing: IconButton(tooltip: 'Delete ${log.entries[i].food.name}',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () async {
-                    final confirmed = await confirmDelete(context, log.entries[i].food.name);
-                    if (!mounted || !confirmed) return;
-                    store.removeEntry(date, i);
-                    changed();
-                  }),
-              ),
-          Wrap(spacing: 8, children: [
-            if (log.entries.any((e) => e.meal == meal))
-              TextButton(onPressed: () => saveMeal(meal, log.entries.where((e) => e.meal == meal).toList()),
-                child: const Text('Save as meal')),
-            if (store.savedMeals.isNotEmpty)
-              TextButton(onPressed: () => reuseMeal(meal), child: const Text('Use saved meal')),
-            if (!log.entries.any((e) => e.meal == meal))
-              const Padding(padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('No food logged')),
-          ]),
+          ApexDisclosure(
+            meal,
+            [
+              for (var i = 0; i < log.entries.length; i++)
+                if (log.entries[i].meal == meal)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(log.entries[i].food.name),
+                    subtitle: Text('${quantity(log.entries[i].amount)} ${log.entries[i].food.unit}'
+                        '  •  ${quantity(log.entries[i].nutrition.energy)} kcal'),
+                    onTap: () => editFood(i, log.entries[i]),
+                    trailing: IconButton(tooltip: 'Delete ${log.entries[i].food.name}',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () async {
+                        final confirmed = await confirmDelete(context, log.entries[i].food.name);
+                        if (!mounted || !confirmed) return;
+                        store.removeEntry(date, i);
+                        changed();
+                      }),
+                  ),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                OutlinedButton(onPressed: () => addFood(meal), child: Text('Add to $meal')),
+                if (log.entries.any((e) => e.meal == meal))
+                  TextButton(onPressed: () => saveMeal(meal, log.entries.where((e) => e.meal == meal).toList()),
+                    child: const Text('Save as meal')),
+                if(date.isAfter(DateTime(1900))) TextButton(onPressed:()=>copyMeal(meal),child:const Text('Copy from date')),
+                if (store.savedMeals.isNotEmpty)
+                  TextButton(onPressed: () => reuseMeal(meal), child: const Text('Use saved meal')),
+              ]),
+            ],
+            key: PageStorageKey('meal-${dayKey(date)}-$meal'),
+            subtitle: mealSummary(log, meal),
+          ),
         ],
-        gap,
-        const Text('Reference values are estimates. Use your package label or recipe for more accurate logging.'),
+        const Divider(),
+        const Padding(padding: EdgeInsets.only(top: 8),
+          child: Text('Nutrition values are estimates. Check labels or recipes when logging.')),
       ],
     );
   }
+}
+
+String mealSummary(FuelDay log, String meal) {
+  final entries = log.entries.where((entry) => entry.meal == meal);
+  final total = entries.fold(const Nutrition.zero(), (sum, item) => sum + item.nutrition);
+  if (entries.isEmpty) return 'No food logged';
+  return '${quantity(total.energy)} kcal  •  ${entries.length} ${entries.length == 1 ? 'item' : 'items'}';
 }
 
 class FuelTotals extends StatelessWidget {
@@ -199,21 +244,28 @@ class FuelTotals extends StatelessWidget {
     final n = log.total;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const Text('ENERGY LOGGED'),
-      display('${quantity(n.energy)} kcal', 48),
-      if (targets['energy'] != null)
-        Text('Daily target: ${quantity(targets['energy']!)} kcal'),
-      const SizedBox(height: 18),
+      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+        child: display('${quantity(n.energy)} kcal', 48)),
+      if (targets['energy'] != null) ...[
+        Text('of ${quantity(targets['energy']!)} kcal'),
+        ApexTargetBar(n.energy, targets['energy']!, 'Energy target'),
+      ],
+      const SizedBox(height: 14),
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         for (final (name, key, value) in [
           ('PROTEIN', 'protein', n.protein),
           ('CARBS', 'carbs', n.carbs),
           ('FAT', 'fat', n.fat),
         ])
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(name),
-            FittedBox(fit: BoxFit.scaleDown, child: display('${quantity(value)} g', 30)),
-            if (targets[key] != null) Text('of ${quantity(targets[key]!)} g'),
-          ])),
+          Expanded(child: Padding(padding: const EdgeInsets.only(right: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              FittedBox(fit: BoxFit.scaleDown, child: Text(name)),
+              FittedBox(fit: BoxFit.scaleDown, child: display('${quantity(value)} g', 28)),
+              if (targets[key] != null) ...[
+                Text('of ${quantity(targets[key]!)} g'),
+                ApexTargetBar(value, targets[key]!, '$name target'),
+              ],
+            ]))),
       ]),
     ]);
   }
@@ -249,6 +301,13 @@ class _FoodPickerState extends State<FoodPicker> {
   }
   @override
   Widget build(BuildContext context) {
+    final recent=<String,Food>{};
+    final now=DateTime.now();
+    for(int i=0;i<14;i++){
+      for(final e in widget.store.day(DateTime(now.year,now.month,now.day-i)).entries.reversed){
+        recent.putIfAbsent(e.food.name,()=>e.food);
+      }
+    }
     final foods = widget.store.library.where((f) =>
       f.name.toLowerCase().contains(query.trim().toLowerCase())).toList();
     return Scaffold(
@@ -260,6 +319,12 @@ class _FoodPickerState extends State<FoodPicker> {
           decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Search foods'),
         ),
         gap,
+        if(query.isEmpty&&recent.isNotEmpty)...[
+          const ApexSectionLabel('Recently logged'),
+          Wrap(spacing:6,children:[for(final food in recent.values.take(5))
+            ActionChip(label:Text(food.name),onPressed:()=>Navigator.pop(context,food))]),
+          gap,
+        ],
         action('Create custom food', custom),
         const SizedBox(height: 12),
         if (foods.isEmpty) const Text('No matches. Create a food using your label or recipe.'),

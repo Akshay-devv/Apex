@@ -214,6 +214,7 @@ List<ExerciseSpec> exerciseLibrary() {
 
 Map<String, dynamic> newWorkout(Routine routine, DateTime now) => {
   'title': routine.title,
+  'slot': routine.day,
   'exercises': routine.exercises.map((e) => e.toJson()).toList(),
   'index': 0,
   'sets': <Map<String, dynamic>>[],

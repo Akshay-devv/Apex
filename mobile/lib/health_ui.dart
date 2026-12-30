@@ -22,7 +22,7 @@ class HealthPage extends StatefulWidget {
 
 class _HealthPageState extends State<HealthPage> {
   DateTime date = dayOnly(DateTime.now());
-  final activityKey = GlobalKey();
+  String section = 'Sleep';
   HealthStore get store => widget.store;
   void changed() {
     setState(() {});
@@ -75,13 +75,7 @@ class _HealthPageState extends State<HealthPage> {
     final check = recovery;
     final schedule = store.schedule;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Row(children: [
-        Expanded(child: display('Health', 54)),
-        TextButton(onPressed: () {
-          final target = activityKey.currentContext;
-          if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 250));
-        }, child: const Text('Activity')),
-      ]),
+      display('Health', 54),
       const Divider(),
       Row(children: [
         IconButton(tooltip: 'Previous health day',
@@ -101,111 +95,148 @@ class _HealthPageState extends State<HealthPage> {
             ? () => setState(() => date = DateTime(date.year, date.month, date.day + 1)) : null),
       ]),
       const Divider(),
-      const Text('SLEEP • NIGHT ENDING THIS DAY'),
-      display(log.sleepMinutes == null ? 'Not logged' : sleepDuration(log.sleepMinutes!), 48),
-      Text(log.isManual ? 'Manually logged duration'
-        : estimate != null ? 'Phone inactivity estimate — not measured sleep' : 'No sleep entry yet'),
-      if (estimate != null) ...[
-        const SizedBox(height: 12),
-        Text('Screen non-interactive: ${sleepDuration(estimate.minutes)}'
-            ' / ${sleepDuration(estimate.windowMinutes)} scheduled'),
-        TextButton(onPressed: () async {
-          if (await confirm('Remove phone estimate?') && mounted) {
-            store.deleteEstimate(date);
-            changed();
-          }
-        }, child: const Text('Remove estimate')),
-      ],
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        for (final name in ['Sleep', 'Recovery', 'Activity'])
+          ChoiceChip(
+            label: Text(name), selected: section == name,
+            showCheckmark: false,
+            onSelected: (_) => setState(() => section = name),
+          ),
+      ]),
       const SizedBox(height: 14),
-      action(log.isManual ? 'Edit sleep' : 'Log actual sleep', manual),
-      if (log.isManual) TextButton(onPressed: () async {
-        if (await confirm('Remove manual sleep?') && mounted) {
-          store.setManual(date, null);
-          changed();
-        }
-      }, child: const Text('Remove manual sleep')),
-      gap,
-      const Divider(),
-      Row(children: [
-        Expanded(child: display('Recovery', 30)),
-        TextButton(onPressed: checkIn, child: Text(check == null ? 'Check in' : 'Edit')),
-      ]),
-      if (check == null)
-        const Text('Record how you feel today.')
-      else ...[
-        for (final (name, value) in [
-          ('ENERGY', check.energy), ('MUSCLE SORENESS', check.soreness),
-          ('FEELING RESTED', check.rested),
-        ]) ...[
-          const Divider(),
-          Row(children: [Expanded(child: Text(name)), display('$value / 5', 28)]),
-        ],
-        TextButton(onPressed: () async {
-          if (await confirm('Remove recovery check-in?') && mounted) {
-            store.setRecovery(date, null);
-            changed();
-          }
-        }, child: const Text('Remove check-in')),
-      ],
-      gap,
-      const Divider(),
-      Row(children: [
-        Expanded(child: display('Sleep schedule', 28)),
-        TextButton(onPressed: this.schedule, child: const Text('Edit schedule')),
-      ]),
-      display('${clockLabel(schedule.bed)}  —  ${clockLabel(schedule.wake)}', 31),
-      const SizedBox(height: 8),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('Estimate from phone inactivity'),
-        subtitle: const Text('Optional. Only completed windows after enabling are imported.'),
-        value: store.automatic,
-        onChanged: (enabled) {
-          store.setAutomatic(enabled, DateTime.now());
-          changed();
-          widget.refresh();
-        },
-      ),
-      if (store.automatic) ...[
-        const Text('Allow APEX Usage access in Android settings, then return. '
-            'APEX reads only screen-state transitions and saves nightly totals, not app names.'),
+      if (section == 'Sleep') ...[
+        const ApexSectionLabel('Sleep · night ending this day'),
+        FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+          child: display(log.sleepMinutes == null ? 'Not logged' : sleepDuration(log.sleepMinutes!), 48)),
+        Text(log.isManual ? 'Manually logged duration'
+          : estimate != null ? 'Estimated from phone inactivity' : 'No sleep entry yet'),
+        if (estimate != null && !log.isManual)
+          const Text('Phone inactivity does not measure actual sleep.'),
         const SizedBox(height: 12),
-        OutlinedButton(onPressed: () async {
-          try {
-            await healthChannel.invokeMethod<void>('openUsageSettings');
-          } catch (_) {
-            if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Open Settings → Apps → Special app access → Usage access.')));
-          }
-        }, child: const Text('Open Usage access settings')),
-        TextButton(onPressed: widget.importing ? null : widget.refresh,
-          child: Text(widget.importing ? 'Checking…' : 'Refresh phone estimate')),
-        if (widget.importStatus.isNotEmpty) Text(widget.importStatus),
-      ],
-      const SizedBox(height: 8),
-      const Text('A dark or ambient screen does not prove you are asleep. Other devices, '
-          'reboots or missing Android history can affect estimates. Use manual sleep for corrections.'),
-      gap,
-      const Divider(),
-      display('Last 7 days', 28),
-      for (var i = 0; i < 7; i++)
-        Builder(builder: (context) {
-          final day = DateTime(today.year, today.month, today.day - i);
-          final item = store.day(day);
-          return ListTile(contentPadding: EdgeInsets.zero,
-            title: Text(MaterialLocalizations.of(context).formatMediumDate(day)),
-            subtitle: Text(item.isManual ? 'Manual sleep'
-              : item.estimate != null ? 'Phone estimate' : 'Not logged'),
-            trailing: Text(item.sleepMinutes == null ? '—' : sleepDuration(item.sleepMinutes!)),
-            onTap: () => setState(() => date = day),
-          );
-        }),
-      gap,
-      const Divider(),
-      ActivityPanel(ActivityStore(store.data), date, widget.save, widget.refreshSteps,
-        widget.syncingSteps, widget.stepsStatus, key: activityKey),
+        action(log.isManual ? 'Edit sleep' : 'Log actual sleep', manual),
+        if (log.isManual)
+          TextButton(onPressed: () async {
+            if (await confirm('Remove manual sleep?') && mounted) {
+              store.setManual(date, null);
+              changed();
+            }
+          }, child: const Text('Remove manual sleep')),
+        if (estimate != null) ...[
+          const Divider(),
+          ApexDisclosure('Phone estimate details', [
+            Text('Screen non-interactive: ${sleepDuration(estimate.minutes)}'
+                ' / ${sleepDuration(estimate.windowMinutes)} scheduled'),
+            const Text('Other devices, reboots and missing history can affect this estimate.'),
+            TextButton(onPressed: () async {
+              if (await confirm('Remove phone estimate?') && mounted) {
+                store.deleteEstimate(date);
+                changed();
+              }
+            }, child: const Text('Remove estimate')),
+          ]),
+        ],
+        const SizedBox(height: 12),
+        const Divider(),
+        ListTile(contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.schedule),
+          title: const Text('Sleep schedule'),
+          subtitle: Text('${clockLabel(schedule.bed)} to ${clockLabel(schedule.wake)}'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: this.schedule,
+        ),
+        const Divider(),
+        ApexDisclosure('Automatic sleep', [
+          SleepConnection(store, changed, widget.refresh, widget.importing, widget.importStatus),
+        ], subtitle: store.automatic ? 'Enabled on this phone' : 'Off',
+          key: const PageStorageKey('sleep-connection')),
+        const Divider(),
+        ApexDisclosure('Sleep history', [
+          for (var i = 0; i < 7; i++)
+            Builder(builder: (context) {
+              final day = DateTime(today.year, today.month, today.day - i);
+              final item = store.day(day);
+              return ListTile(contentPadding: EdgeInsets.zero,
+                title: Text(MaterialLocalizations.of(context).formatMediumDate(day)),
+                subtitle: Text(item.isManual ? 'Manual sleep'
+                  : item.estimate != null ? 'Phone estimate' : 'Not logged'),
+                trailing: Text(item.sleepMinutes == null ? 'No entry' : sleepDuration(item.sleepMinutes!)),
+                onTap: () => setState(() => date = day),
+              );
+            }),
+        ], subtitle: 'Last 7 days', key: const PageStorageKey('sleep-history')),
+        const Divider(),
+      ] else if (section == 'Recovery') ...[
+        display('Daily check-in', 35),
+        const SizedBox(height: 10),
+        if (check == null)
+          const Text('Record your energy, muscle soreness and how rested you feel.')
+        else ...[
+          for (final (name, value) in [
+            ('ENERGY', check.energy), ('MUSCLE SORENESS', check.soreness),
+            ('FEELING RESTED', check.rested),
+          ]) ...[
+            const Divider(),
+            Row(children: [Expanded(child: Text(name)), display('$value / 5', 28)]),
+          ],
+        ],
+        const SizedBox(height: 16),
+        action(check == null ? 'Check in' : 'Edit check-in', checkIn),
+        if (check != null)
+          TextButton(onPressed: () async {
+            if (await confirm('Remove recovery check-in?') && mounted) {
+              store.setRecovery(date, null);
+              changed();
+            }
+          }, child: const Text('Remove check-in')),
+        const SizedBox(height: 12),
+        const Text('Self-reported ratings. APEX does not generate a medical readiness score.'),
+      ] else
+        ActivityPanel(ActivityStore(store.data), date, widget.save, widget.refreshSteps,
+          widget.syncingSteps, widget.stepsStatus),
     ]);
   }
+}
+
+/// The same controls are available from Settings and from the sleep diary.
+class SleepConnection extends StatelessWidget {
+  final HealthStore store;
+  final VoidCallback changed, refresh;
+  final bool importing;
+  final String status;
+  const SleepConnection(this.store, this.changed, this.refresh, this.importing,
+    this.status, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Estimate from phone inactivity'),
+      subtitle: const Text('Optional. Only nightly totals sync to your account.'),
+      value: store.automatic,
+      onChanged: (enabled) {
+        store.setAutomatic(enabled, DateTime.now());
+        changed();
+        refresh();
+      },
+    ),
+    if (store.automatic) ...[
+      const Text('APEX uses screen-state transitions within your sleep window. App names and raw events are not saved.'),
+      const SizedBox(height: 8),
+      TextButton(onPressed: importing ? null : refresh,
+        child: Text(importing ? 'Checking…' : 'Refresh phone estimate')),
+      if (status.isNotEmpty) Text(status),
+    ],
+    OutlinedButton(onPressed: () async {
+      try {
+        await healthChannel.invokeMethod<void>('openUsageSettings');
+      } catch (_) {
+        if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Open Settings > Apps > Special app access > Usage access.')));
+      }
+    }, child: const Text('Open Usage access settings')),
+    const Text('Phone inactivity is an estimate, not a measurement of sleep.'),
+  ]);
 }
 
 class SchedulePage extends StatefulWidget {

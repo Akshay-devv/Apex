@@ -1,3 +1,6 @@
+import 'milestones.dart';
+import 'insights.dart';
+import 'training.dart';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'apex_ui.dart';
@@ -21,6 +24,9 @@ class ProgressPage extends StatefulWidget {
 }
 class _ProgressPageState extends State<ProgressPage> {
   int range = 7;
+  String section = 'Overview';
+  String? selected;
+  bool reps = false;
   ProgressMetric metric = ProgressMetric.weight;
   ProgressStore get store => ProgressStore(widget.data);
 
@@ -57,6 +63,129 @@ class _ProgressPageState extends State<ProgressPage> {
     widget.save();
   }
 
+  List<Widget> comparison(ProgressReport current, ProgressReport prior) {
+    final days = current.dates.length;
+    final total = current.series(ProgressMetric.workouts).total!.toInt();
+    final past = prior.series(ProgressMetric.workouts).total!.toInt();
+    final sets = current.series(ProgressMetric.sets).total!.toInt();
+    final delta = total - past;
+    final insights = <String>[];
+    for (final m in [ProgressMetric.sleep, ProgressMetric.protein, ProgressMetric.steps]) {
+      final a = current.series(m), b = prior.series(m);
+      if (a.count < 3 || b.count < 3) continue;
+      final difference = a.average! - b.average!;
+      if (difference.abs() < (m == ProgressMetric.sleep ? 0.1 : 1)) continue;
+      insights.add('${m.label} averaged ${progressValue(m, difference.abs())} '
+        '${difference > 0 ? "higher" : "lower"} across ${a.count} logged days vs ${b.count} before.'
+        '${m == ProgressMetric.sleep ? " Includes manual or estimated sleep." : ""}');
+    }
+    return [
+      display('Apex insights', 26),
+      const SizedBox(height: 8),
+      Text(total == 0 ? 'No saved workouts in this period.' :
+        '$total workouts · $sets sets · ' + (past == 0 ? 'First active period in this comparison.' :
+          delta == 0 ? 'Same session count as the previous period.' :
+          '${delta.abs()} ${delta > 0 ? "more" : "fewer"} than the previous $days days.')),
+      if (insights.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text(insights.first),
+      ],
+      ApexDisclosure('Compare periods', [
+        for (final m in [ProgressMetric.workouts,ProgressMetric.sets,ProgressMetric.volume,
+          ProgressMetric.sleep,ProgressMetric.protein,ProgressMetric.steps])
+          compareRow(m,current.series(m),prior.series(m)),
+        const Text('Totals for training. Other averages use recorded days only. Sleep may include phone estimates.'),
+      ], subtitle: days == 7 ? 'Last 7 days vs previous 7 days' : 'Previous $days days'),
+    ];
+  }
+
+  Widget compareRow(ProgressMetric m,ProgressSeries current,ProgressSeries prior) {
+    String label(ProgressSeries s) => m.training ? progressValue(m,s.total) :
+      s.count == 0 ? 'No data' : '${progressValue(m,s.average)} (${s.count}d)';
+    return ListTile(contentPadding: EdgeInsets.zero,title: Text(m.label),
+      subtitle: Text('Now  ${label(current)}   /   Before  ${label(prior)}'));
+  }
+
+  Widget consistency(ProgressSeries workouts) {
+    final days = workouts.points;
+    final offset = days.first.date.weekday - 1;
+    final active = days.where((p) => p.value! > 0).length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      display('Consistency',25),
+      Text('$active training days · Tap a date for details'),
+      const SizedBox(height: 8),
+      SingleChildScrollView(scrollDirection: Axis.horizontal, reverse: true,
+        child: Row(children: [
+          Column(children: [for (final d in 'MTWTFSS'.split(''))
+            SizedBox(height: 23,width: 22,child: Center(child: Text(d)))]),
+          for (int week=0; week*7 < days.length+offset; week++)
+            Column(children: [
+              for (int i=0;i<7;i++)
+                cell(days,week*7+i-offset),
+            ]),
+        ])),
+      const Text('Orange marks logged sessions. Blank dates include rest days.'),
+    ]);
+  }
+
+  Widget cell(List<ProgressPoint> days,int index) {
+    if (index<0 || index>=days.length) return const SizedBox.square(dimension:23);
+    final point = days[index];
+    final n = point.value!.toInt();
+    return Tooltip(triggerMode: TooltipTriggerMode.tap,
+      message: '${MaterialLocalizations.of(context).formatMediumDate(point.date)} · $n sessions',
+      child: Container(width:19,height:19,margin:const EdgeInsets.all(2),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(3),
+          color: n>0 ? flame : Theme.of(context).colorScheme.surfaceContainerHighest),
+        child:n>0 ? const Icon(Icons.check,size:13,color:Colors.black) : null));
+  }
+
+  List<Widget> strength(StrengthLog log) {
+    if (log.exercises.isEmpty) return [const Text('Save a workout or select a longer range to see strength trends.')];
+    final exercise = log.exercises[selected] ?? log.exercises.values.first;
+    final items = log.records(exercise);
+    final byLoad = exercise.weighted && !reps;
+    final chart = ProgressSeries(ProgressMetric.weight, [
+      for (final (day,entry) in items)
+        ProgressPoint(day,byLoad ? recordedLoad(entry) : recordedCount(entry)?.toDouble()),
+    ]);
+    final groups = log.counts.entries.toList()..sort((a,b) => b.value.compareTo(a.value));
+    return [
+      DropdownButton<String>(isExpanded:true,value:exercise.key,
+        items:[for (final e in log.exercises.values)
+          DropdownMenuItem(value:e.key,child:Text('${e.name} · ${e.unit}',overflow:TextOverflow.ellipsis))],
+        onChanged:(v) => setState(() { selected=v; reps=false; })),
+      if (exercise.weighted) Wrap(spacing:8,children:[
+        ChoiceChip(label:Text(exercise.unit),selected: !reps,onSelected:(_)=>setState(()=>reps=false)),
+        ChoiceChip(label:const Text('Reps'),selected:reps,onSelected:(_)=>setState(()=>reps=true)),
+      ]),
+      if (items.isNotEmpty) ...[
+        const ApexSectionLabel('Latest session · best set'),
+        display(exerciseSummary(items.last.$2),29),
+        if (items.length>1)
+          Text('Started this range at ${exerciseSummary(items.first.$2)}.')
+        else const Text('Log another session to compare your performance.'),
+        if (exercise.unit=='Assistance (kg)') const Text('Lower assistance means less support.'),
+        gap,
+        TrendView(chart, label: exercise.name),
+        Text('Best set per session · ${byLoad ? exercise.unit : exercise.unit == "Seconds" ? "seconds" : "reps"}'),
+        ApexDisclosure('Recent best sets',[
+          for(final (date,entry) in items.reversed.take(5))
+            ListTile(title:Text(MaterialLocalizations.of(context).formatMediumDate(date)),
+              subtitle:Text(exerciseSummary(entry))),
+        ]),
+      ],
+      gap,
+      display('Sets by muscle',25),
+      const Text('One primary group per set. Unrecognised exercises appear under Other.'),
+      for(final group in groups) ...[
+        const SizedBox(height:12),
+        Row(children:[Expanded(child:Text(group.key)),Text('${group.value} sets')]),
+        ApexTargetBar(group.value.toDouble(),groups.first.value.toDouble(),group.key),
+      ],
+    ];
+  }
+
   Widget statistic(String title, String value, String detail) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
@@ -78,6 +207,8 @@ class _ProgressPageState extends State<ProgressPage> {
     final sleep = report.series(ProgressMetric.sleep);
     final steps = report.series(ProgressMetric.steps);
     final change = weights.change;
+    final log = StrengthLog(widget.data['history'] as List? ?? [], report.dates.first, now);
+    final prior = ProgressReport(widget.data, DateTime(now.year,now.month,now.day-range),range);
     final recent = store.latestWeight(now);
     final first = report.dates.first;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -86,19 +217,35 @@ class _ProgressPageState extends State<ProgressPage> {
         TextButton(onPressed: widget.openHistory, child: const Text('Workout history')),
       ]),
       const Divider(),
+      Wrap(spacing: 6, children: [
+        for (final label in ['Overview','Strength','Trends'])
+          ChoiceChip(label: Text(label), selected: section == label, showCheckmark: false,
+            onSelected: (_) => setState(() => section = label)),
+      ]),
+      const SizedBox(height: 10),
       SegmentedButton<int>(
         showSelectedIcon: false,
         segments: const [
           ButtonSegment(value: 7, label: Text('7 days')),
           ButtonSegment(value: 30, label: Text('30 days')),
           ButtonSegment(value: 90, label: Text('90 days')),
+          ButtonSegment(value: 365, label: Text('1 year')),
         ],
         selected: {range},
         onSelectionChanged: (value) => setState(() => range = value.first),
       ),
       const SizedBox(height: 8),
-      Text('${MaterialLocalizations.of(context).formatShortDate(first)} — '
+      Text('${MaterialLocalizations.of(context).formatShortDate(first)} to '
         '${MaterialLocalizations.of(context).formatShortDate(now)}'),
+      gap,
+      if (section == 'Strength') ...strength(log)
+      else if (section == 'Overview') ...[
+      ...comparison(report, prior),
+      OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Milestones(widget.data,widget.save))),icon:const Icon(Icons.flag_outlined),label:const Text("Milestones")),
+      gap,
+      action('Log weight', () => logWeight()),
+      gap,
+      consistency(workout),
       gap,
       Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(child: statistic('LATEST WEIGHT', recent == null ? '—' : '${quantity(recent)} kg',
@@ -118,10 +265,8 @@ class _ProgressPageState extends State<ProgressPage> {
       statistic('AVG STEPS', progressValue(ProgressMetric.steps, steps.average),
         '${steps.count}/$range days recorded'),
       gap,
-      action('Log weight', () => logWeight()),
-      gap,
-      const Divider(),
-      Text('TREND'),
+      ] else ...[
+      const Text('TREND'),
       DropdownButtonFormField<ProgressMetric>(
         initialValue: metric, key: ValueKey(metric),
         isExpanded: true,
@@ -163,6 +308,8 @@ class _ProgressPageState extends State<ProgressPage> {
       ],
       gap,
       const Divider(),
+      ],
+      if (section != 'Strength') ...[
       display('Weight history', 25),
       if (weights.count == 0) const Text('Log a dated weigh-in to begin.'),
       for (final p in weights.recorded.reversed)
@@ -171,13 +318,15 @@ class _ProgressPageState extends State<ProgressPage> {
           subtitle: Text(progressValue(ProgressMetric.weight, p.value)),
           trailing: IconButton(tooltip: 'Delete weight', icon: const Icon(Icons.delete_outline),
             onPressed: () => removeWeight(p.date))),
+      ],
     ]);
   }
 }
 
 class TrendView extends StatelessWidget {
   final ProgressSeries series;
-  const TrendView(this.series, {super.key});
+  final String? label;
+  const TrendView(this.series, {this.label, super.key});
   @override
   Widget build(BuildContext context) {
     final values = series.recorded.map((p) => p.value!).toList();
@@ -196,7 +345,7 @@ class TrendView extends StatelessWidget {
             Text(quantity((upper + lower) / 2), style: const TextStyle(fontSize: 10)),
             Text(quantity(lower), style: const TextStyle(fontSize: 10))],
         )),
-        Expanded(child: Semantics(label: '${series.metric.label} trend for ${series.count} recorded days.',
+        Expanded(child: Semantics(label: '${label ?? series.metric.label} trend for ${series.count} recorded days.',
           child: CustomPaint(size: const Size(double.infinity, 164),
             painter: TrendPainter(series, lower, upper, Theme.of(context).colorScheme.outlineVariant)))),
       ]),

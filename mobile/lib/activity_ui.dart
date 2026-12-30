@@ -56,28 +56,6 @@ class _ActivityPanelState extends State<ActivityPanel> {
           TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
         ],
       )) ?? false;
-  Future<void> requestPermission() async {
-    try {
-      final granted = await activityChannel.invokeMethod<bool>('requestSteps');
-      if (!mounted) return;
-      if (granted != true) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Steps access was not granted. You can still log manually.')));
-      }
-      widget.refresh();
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Health Connect is unavailable. Try its settings or log manually.')));
-    }
-  }
-  Future<void> managePermission() async {
-    try {
-      await activityChannel.invokeMethod<void>('manageSteps');
-    } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Open Android Settings and search for Health Connect.')));
-    }
-  }
   @override
   Widget build(BuildContext context) {
     final date = widget.date;
@@ -91,7 +69,8 @@ class _ActivityPanelState extends State<ActivityPanel> {
         TextButton(onPressed: preferences, child: const Text('Preferences')),
       ]),
       const Text('STEPS'),
-      display(steps == null ? '—' : '$steps', 52),
+      FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,
+        child: display(steps == null ? 'Not logged' : '$steps', 48)),
       Text(day.isManual ? 'Manual daily total'
         : day.importedSteps != null ? 'Health Connect total' : 'No steps recorded'),
       if (day.importedAt != null && !day.isManual)
@@ -109,8 +88,9 @@ class _ActivityPanelState extends State<ActivityPanel> {
       const SizedBox(height: 12),
       Row(children: [
         Expanded(child: Text(distance == null && store.stepLengthCm == null
-          ? 'STEP DISTANCE • SET STEP LENGTH' : 'STEP DISTANCE • ESTIMATE')),
-        display(distance == null ? '—' : '${distance.toStringAsFixed(2)} km', 28),
+          ? 'Set step length in Preferences' : 'Estimated step distance')),
+        Flexible(child: FittedBox(fit: BoxFit.scaleDown,
+          child: display(distance == null ? 'No entry' : '${distance.toStringAsFixed(2)} km', 26))),
       ]),
       const SizedBox(height: 8),
       action(day.isManual ? 'Edit daily steps' : 'Log daily steps', manualSteps),
@@ -147,47 +127,94 @@ class _ActivityPanelState extends State<ActivityPanel> {
       const Text('Session minutes and distance are separate from daily step totals.'),
       gap,
       const Divider(),
-      display('Automatic steps', 25),
-      SwitchListTile(contentPadding: EdgeInsets.zero,
-        value: store.enabled,
-        title: const Text('Sync Health Connect'),
-        subtitle: const Text('Read-only import of steps from the latest seven days, including today.'),
-        onChanged: (value) {
-          store.setEnabled(value);
-          changed();
-          if (value) widget.refresh();
-        }),
-      if (store.enabled) ...[
-        const Text('Phone step recording depends on Android and Health Connect support. '
-            'Totals can include other connected step sources and may update with a delay.'),
-        const SizedBox(height: 8),
-        OutlinedButton(onPressed: requestPermission, child: const Text('Allow Steps access')),
-        TextButton(onPressed: widget.syncing ? null : widget.refresh,
-          child: Text(widget.syncing ? 'Syncing…' : 'Refresh steps')),
-        if (widget.status.isNotEmpty) Text(widget.status),
-      ],
-      TextButton(onPressed: managePermission, child: const Text('Manage Health Connect permissions')),
-      TextButton(onPressed: () async {
-        if (await confirm('Clear imported steps?', 'This stops APEX sync and removes imported totals. '
-            'Manual logs stay. Revoke Steps access separately in Health Connect if desired.') && mounted) {
-          store.disconnectAndClear();
-          changed();
-        }
-      }, child: const Text('Disconnect and clear imported steps')),
-      gap,
+      ApexDisclosure('Automatic steps', [
+        StepsConnection(store, changed, widget.refresh, widget.syncing, widget.status),
+      ], subtitle: store.enabled ? 'Enabled on this phone' : 'Off',
+        key: const PageStorageKey('steps-connection')),
       const Divider(),
-      display('Steps • last 7 days', 26),
-      for (final dayDate in recentActivityDates(DateTime.now()).reversed)
-        Builder(builder: (context) {
-          final item = store.day(dayDate);
-          return ListTile(contentPadding: EdgeInsets.zero,
-            title: Text(MaterialLocalizations.of(context).formatMediumDate(dayDate)),
-            subtitle: Text(item.steps == null ? 'No step total' : item.isManual ? 'Manual' : 'Health Connect'),
-            trailing: Text(item.steps?.toString() ?? '—'),
-          );
-        }),
+      ApexDisclosure('Steps history', [
+        for (final dayDate in recentActivityDates(DateTime.now()).reversed)
+          Builder(builder: (context) {
+            final item = store.day(dayDate);
+            return ListTile(contentPadding: EdgeInsets.zero,
+              title: Text(MaterialLocalizations.of(context).formatMediumDate(dayDate)),
+              subtitle: Text(item.steps == null ? 'No step total' : item.isManual ? 'Manual' : 'Health Connect'),
+              trailing: Text(item.steps?.toString() ?? 'No entry'),
+            );
+          }),
+      ], subtitle: 'Last 7 days', key: const PageStorageKey('steps-history')),
+      const Divider(),
     ]);
   }
+}
+
+class StepsConnection extends StatelessWidget {
+  final ActivityStore store;
+  final VoidCallback changed, refresh;
+  final bool syncing;
+  final String status;
+  const StepsConnection(this.store, this.changed, this.refresh, this.syncing,
+    this.status, {super.key});
+
+  Future<void> requestPermission(BuildContext context) async {
+    try {
+      final granted = await activityChannel.invokeMethod<bool>('requestSteps');
+      if (!context.mounted) return;
+      if (granted != true) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Steps access was not granted. You can still log manually.')));
+      }
+      refresh();
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Health Connect is unavailable. Try its settings or log manually.')));
+    }
+  }
+  Future<void> managePermission(BuildContext context) async {
+    try {
+      await activityChannel.invokeMethod<void>('manageSteps');
+    } catch (_) {
+      if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Open Android Settings and search for Health Connect.')));
+    }
+  }
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    SwitchListTile(contentPadding: EdgeInsets.zero,
+      value: store.enabled,
+      title: const Text('Sync Health Connect'),
+      subtitle: const Text('Read-only daily step totals from the last 7 days.'),
+      onChanged: (value) {
+        store.setEnabled(value);
+        changed();
+        if (value) refresh();
+      }),
+    if (store.enabled) ...[
+      const Text('Step recording depends on Android and Health Connect. Totals may include connected sources and update with a delay.'),
+      const SizedBox(height: 8),
+      OutlinedButton(onPressed: () => requestPermission(context), child: const Text('Allow Steps access')),
+      TextButton(onPressed: syncing ? null : refresh,
+        child: Text(syncing ? 'Syncing…' : 'Refresh steps')),
+      if (status.isNotEmpty) Text(status),
+    ],
+    TextButton(onPressed: () => managePermission(context), child: const Text('Manage Health Connect permissions')),
+    TextButton(onPressed: () async {
+      final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+        title: const Text('Clear imported steps?'),
+        content: const Text('This stops APEX sync and removes imported totals from your journal. '
+          'Manual entries stay. Revoke Steps access separately in Health Connect if desired.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Remove')),
+        ],
+      ));
+      if (confirmed == true && context.mounted) {
+        store.disconnectAndClear();
+        changed();
+      }
+    }, child: const Text('Disconnect and clear imported steps')),
+  ]);
 }
 
 int? stepCount(String? input, {bool positive = false}) {

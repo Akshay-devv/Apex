@@ -13,6 +13,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var permissionResult: MethodChannel.Result? = null
+    private var shortcut: String? = null
+    override fun onNewIntent(intent: Intent) {
+        if (intent.action in setOf("apex.home","apex.food","apex.water","apex.train")) shortcut = intent.action
+        super.onNewIntent(intent)
+    }
     private var stepsBridge: StepsBridge? = null
     private var backupBridge: BackupBridge? = null
 
@@ -23,12 +29,47 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        stepsBridge?.onPermissionResult(requestCode)
+        if (requestCode == 9012) {
+            permissionResult?.success(grantResults.firstOrNull() == 0)
+            permissionResult = null
+        } else stepsBridge?.onPermissionResult(requestCode)
     }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        shortcut = intent.action?.takeIf { it in setOf("apex.home","apex.food","apex.water","apex.train") }
         val messenger = engine.dartExecutor.binaryMessenger
+        MethodChannel(messenger, "dev.akshay.apex/alerts").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "sync" -> result.success(ApexAlerts.sync(this, org.json.JSONObject(call.arguments as Map<*, *>)))
+                    "widget" -> {
+                        TodayWidget.refresh(this,call.arguments as Map<*,*>)
+                        result.success(null)
+                    }
+                    "shortcut" -> { result.success(shortcut); shortcut = null }
+                    "offer" -> {
+                        val prefs = getSharedPreferences("apex_alerts",0)
+                        val allowed = (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).areNotificationsEnabled()
+                        if (prefs.getBoolean("offered",false) || prefs.getBoolean("asked",false)) result.success("skip")
+                        else {
+                            prefs.edit().putBoolean("offered",true).apply()
+                            if (allowed) result.success("ask")
+                            else if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
+                                permissionResult = result
+                                ApexAlerts.request(this)
+                            } else result.success("skip")
+                        }
+                    }
+                    "permission" -> {
+                        ApexAlerts.request(this)
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) { result.error("alerts", "Notifications unavailable", null) }
+        }
         stepsBridge = StepsBridge(this, messenger)
         backupBridge = BackupBridge(this, messenger)
         MethodChannel(messenger, "dev.akshay.apex/state", io.flutter.plugin.common.StandardMethodCodec.INSTANCE, messenger.makeBackgroundTaskQueue())
@@ -36,7 +77,42 @@ class MainActivity : FlutterActivity() {
                 try {
                     openOrCreateDatabase("apex.db", MODE_PRIVATE, null).use { db ->
                         db.execSQL("CREATE TABLE IF NOT EXISTS state(id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
+                        db.execSQL("CREATE TABLE IF NOT EXISTS cloud_cache(account TEXT PRIMARY KEY, data BLOB NOT NULL)")
                         when (call.method) {
+                            "cacheRead" -> {
+                                // Bounded chunks avoid Android CursorWindow limits on long histories.
+                                val bytes = java.io.ByteArrayOutputStream()
+                                val account = call.arguments as String
+                                while (true) {
+                                    val part = db.rawQuery(
+                                        "SELECT substr(data, ?, 262144) FROM cloud_cache WHERE account=?",
+                                        arrayOf((bytes.size() + 1).toString(), account)
+                                    ).use { if (it.moveToFirst()) it.getBlob(0) else null } ?: break
+                                    bytes.write(part)
+                                    if (part.size < 262144) break
+                                }
+                                result.success(if (bytes.size() == 0) null else bytes.toString("UTF-8"))
+                            }
+                            "cacheWrite" -> {
+                                val key = requireNotNull(call.argument<String>("account"))
+                                val payload = requireNotNull(call.argument<String>("payload"))
+                                db.beginTransaction()
+                                try {
+                                    db.execSQL("INSERT OR REPLACE INTO cloud_cache VALUES (?,?)",
+                                        arrayOf(key, payload.toByteArray(Charsets.UTF_8)))
+                                    if (call.argument<Boolean>("claim") == true) {
+                                        db.execSQL("DELETE FROM state WHERE id=1")
+                                    }
+                                    db.setTransactionSuccessful()
+                                } finally {
+                                    db.endTransaction()
+                                }
+                                result.success(null)
+                            }
+                            "cacheClear" -> {
+                                db.delete("cloud_cache", "account=?", arrayOf(call.arguments as String))
+                                result.success(null)
+                            }
                             "load" -> db.rawQuery("SELECT data FROM state WHERE id=1", null).use {
                                 result.success(if (it.moveToFirst()) it.getString(0) else "{}")
                             }

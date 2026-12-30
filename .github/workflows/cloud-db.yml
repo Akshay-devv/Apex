@@ -1,0 +1,29 @@
+name: Cloud database checks
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local_tests_only
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 3s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check isolation, conflicting updates and replay
+        env:
+          PGPASSWORD: local_tests_only
+        run: psql -h localhost -U postgres -v ON_ERROR_STOP=1 -f supabase/tests/check.sql

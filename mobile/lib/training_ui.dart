@@ -1,3 +1,6 @@
+import 'package:flutter/services.dart';
+import 'coaching.dart';
+import 'week.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'apex_ui.dart';
@@ -6,7 +9,8 @@ import 'training.dart';
 class RoutineEditor extends StatefulWidget {
   final Routine routine;
   final List<ExerciseSpec> library;
-  const RoutineEditor(this.routine, this.library, {super.key});
+  final List? logged;
+  const RoutineEditor(this.routine, this.library, {this.logged, super.key});
 
   @override
   State<RoutineEditor> createState() => _RoutineEditorState();
@@ -26,7 +30,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
     super.dispose();
   }
 
-  Future<void> addExercise() async {
+  Future<void> addExercise([int? replace]) async {
     final exercise = await Navigator.of(context).push<ExerciseSpec>(
       MaterialPageRoute(
         builder: (_) => ExercisePicker(widget.library),
@@ -38,10 +42,13 @@ class _RoutineEditorState extends State<RoutineEditor> {
         error = 'That exercise is already in this workout.';
         return;
       }
-      moves.add(exercise);
+      if (replace == null) { moves.add(exercise); } else { moves[replace] = exercise; }
       error = null;
     });
   }
+
+  bool locked(ExerciseSpec exercise) =>
+      setsFor(widget.logged ?? [], exercise).isNotEmpty;
 
   void reorder(int from, int to) {
     setState(() {
@@ -67,11 +74,14 @@ class _RoutineEditorState extends State<RoutineEditor> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Edit programme')),
+    appBar: AppBar(title: Text(widget.logged == null ? 'Edit programme' : 'Edit workout')),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          if (widget.logged != null)
+            const Text('Exercises with logged sets can be moved. Remove their sets first to replace or delete them.')
+          else ...[
           display('Edit ${const ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'][widget.routine.day - 1]}'),
           gap,
           SwitchListTile(
@@ -83,8 +93,9 @@ class _RoutineEditorState extends State<RoutineEditor> {
               error = null;
             }),
           ),
+          ],
           if (!rest) ...[
-            TextField(
+            if (widget.logged == null) TextField(
               controller: title,
               maxLength: 40,
               decoration: const InputDecoration(labelText: 'Workout name'),
@@ -116,17 +127,29 @@ class _RoutineEditorState extends State<RoutineEditor> {
                         : () => reorder(i, i + 1),
                     icon: const Icon(Icons.keyboard_arrow_down),
                   ),
-                  IconButton(
-                    tooltip: 'Remove exercise',
-                    icon: const Icon(Icons.close),
-                    onPressed: () => setState(() => moves.removeAt(i)),
-                  ),
+                  if (locked(exercise))
+                    const Icon(Icons.lock_outline, size: 20)
+                  else
+                    PopupMenuButton<String>(
+                      tooltip: 'Edit ${exercise.name}',
+                      onSelected: (choice) {
+                        if (choice == 'swap') {
+                          addExercise(i);
+                        } else {
+                          setState(() => moves.removeAt(i));
+                        }
+                      },
+                      itemBuilder: (_) => const [
+                        PopupMenuItem(value: 'swap', child: Text('Replace exercise')),
+                        PopupMenuItem(value: 'remove', child: Text('Remove exercise')),
+                      ],
+                    ),
                 ],
               ),
             ],
             const Divider(),
             OutlinedButton.icon(
-              onPressed: addExercise,
+              onPressed: () => addExercise(),
               icon: const Icon(Icons.add),
               label: const Text('Add exercise'),
             ),
@@ -139,7 +162,7 @@ class _RoutineEditorState extends State<RoutineEditor> {
             ),
           ],
           gap,
-          action('Save programme', finish),
+          action(widget.logged == null ? 'Save programme' : 'Apply changes', finish),
         ],
       ),
     ),
@@ -229,7 +252,12 @@ class Workout extends StatefulWidget {
   final List history;
   final VoidCallback save;
   final ValueChanged<bool> finish;
-  const Workout(this.w, this.history, this.save, this.finish, {super.key});
+  final int? slot;
+  final Map preferences;
+  final List<ExerciseSpec> library;
+  final ValueChanged<Routine>? updateProgramme;
+  const Workout(this.w, this.history, this.save, this.finish, {
+    this.preferences=const {},this.slot, this.library = const [], this.updateProgramme, super.key});
 
   @override
   State<Workout> createState() => _WorkoutState();
@@ -243,7 +271,7 @@ class _WorkoutState extends State<Workout> {
   Map get w => widget.w;
   List get sets => w['sets'];
   List<ExerciseSpec> get moves => sessionExercises(w);
-  int get index => (w['index'] as int).clamp(0, moves.length - 1).toInt();
+  int get index => (w['index'] as int? ?? 0).clamp(0, moves.length - 1).toInt();
   ExerciseSpec get move => moves[index];
   List<Map> get current => [
     for (final e in sets)
@@ -310,6 +338,7 @@ class _WorkoutState extends State<Workout> {
     } else {
       sets.add(entry);
       startRest();
+      if(widget.preferences['haptics']!=false) HapticFeedback.lightImpact();
     }
     fill();
     widget.save();
@@ -322,13 +351,40 @@ class _WorkoutState extends State<Workout> {
     widget.save();
   }
 
+  Future<void> editMoves() async {
+    final session = w;
+    final original = Routine(widget.slot ?? 1, w['title'], moves);
+    final result = await Navigator.of(context).push<Routine>(MaterialPageRoute(
+      builder: (_) => RoutineEditor(original, widget.library, logged: sets)));
+    if (!mounted || result == null || !identical(session, w)) return;
+    final permanent = widget.slot == null ? false : await showDialog<bool>(
+      context: context, builder: (ctx) => SimpleDialog(
+        title: const Text('Apply workout changes'),
+        children: [
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('This session only')),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx, true),
+            child: Text('This session and future ${result.title} workouts')),
+        ]));
+    if (!mounted || permanent == null || !identical(session, w)) return;
+    if (!updateMoves(w, result.exercises)) return;
+    if (permanent) widget.updateProgramme?.call(result);
+    setState(fill);
+    widget.save();
+  }
+
   Future<void> finishWorkout() async {
     final keep = sets.isNotEmpty;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(keep ? 'Save ${sets.length} sets to history?' : 'Discard empty workout?'),
-        content: keep ? const Text('Only your logged sets will be saved.') : null,
+        scrollable: true,
+        content: keep ? Text(
+          "${w['title']} · ${moves.where((e) => setsFor(sets, e).isNotEmpty).length}/${moves.length} exercises logged\n"
+          "${clockLabel(elapsedSeconds(w, DateTime.now()) ?? 0)} elapsed\n\n"
+          "Only logged sets will be saved. This workout will be marked complete for this week. "
+          "Once saved, this session cannot be edited or deleted from history.") : null,
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -367,6 +423,8 @@ class _WorkoutState extends State<Workout> {
         compareSets(recordedBest, best, move) > 0;
     final i = index;
     final now = DateTime.now();
+    final suggestion=widget.preferences['suggest']==false||editing!=null?null:
+      progression(widget.history,move,current.length,now);
     final elapsed = elapsedSeconds(w, now);
     final remaining = restRemaining(w, now);
     return Column(
@@ -382,6 +440,9 @@ class _WorkoutState extends State<Workout> {
           ],
         ),
         const SizedBox(height: 8),
+        Align(alignment: Alignment.centerRight, child: TextButton.icon(
+          onPressed: editMoves, icon: const Icon(Icons.edit_outlined),
+          label: const Text('Edit workout'))),
         DropdownButton<int>(
           value: i,
           isExpanded: true,
@@ -401,6 +462,15 @@ class _WorkoutState extends State<Workout> {
         const SizedBox(height: 8),
         if (past.isNotEmpty)
           Text('LAST · ${past.map(exerciseSummary).join('  /  ')}'),
+        if(suggestion!=null)
+          ApexDisclosure('Set ${current.length+1} suggestion',[
+            Text(suggestion.text),
+            const Text('Skip if painful or form breaks down.'),
+            if(suggestion.count!=null) TextButton(onPressed:(){
+              kg.text=suggestion.kg??'';
+              count.text=suggestion.count.toString();
+            },child:const Text('Fill suggested set')),
+          ]),
         if (best != null)
           Text('BEST · ${exerciseSummary(best)}'),
         if (improved)
@@ -413,7 +483,11 @@ class _WorkoutState extends State<Workout> {
           Row(
             children: [
               Expanded(
-                child: Text('SET ${j + 1}   ${exerciseSummary(e)}'),
+                child: TweenAnimationBuilder<double>(
+                  key:ObjectKey(e),tween:Tween(begin:0.0,end:1.0),
+                  duration:widget.preferences['motion']==false||MediaQuery.disableAnimationsOf(context)?Duration.zero:const Duration(milliseconds:200),
+                  builder:(_,value,child)=>Opacity(opacity:value,child:child),
+                  child:Text('SET ${j + 1}   ${exerciseSummary(e)}')),
               ),
               IconButton(
                 tooltip: 'Edit set',
@@ -462,6 +536,13 @@ class _WorkoutState extends State<Workout> {
           Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         gap,
         action(editing == null ? 'Complete set' : 'Save set', log),
+        if(editing==null&&current.isNotEmpty)
+          TextButton.icon(icon:const Icon(Icons.repeat),label:const Text('Repeat last set'),onPressed:(){
+            final last=current.last;
+            kg.text=last['kg']?.toString()??'';
+            count.text=last['count'].toString();
+            log();
+          }),
         if (editing != null)
           TextButton(onPressed: () => setState(fill), child: const Text('Cancel edit')),
         gap,
@@ -554,24 +635,6 @@ class TrainingHistory extends StatefulWidget {
 class _TrainingHistoryState extends State<TrainingHistory> {
   String? selectedKey;
 
-  Future<void> removeWorkout(Map workout) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete this workout?'),
-        content: const Text('Its logged sets will be removed from history and exercise records.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete')),
-        ],
-      ),
-    );
-    if (confirmed == true && mounted) {
-      widget.history.remove(workout);
-      widget.save();
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final exercises = <String, ExerciseSpec>{};
@@ -613,11 +676,6 @@ class _TrainingHistoryState extends State<TrainingHistory> {
                       title: Text(entry['name'].toString()),
                       subtitle: Text(exerciseSummary(entry)),
                     ),
-                TextButton.icon(
-                  onPressed: () => removeWorkout(workout),
-                  icon: const Icon(Icons.delete_outline),
-                  label: const Text('Delete workout'),
-                ),
               ],
             ),
         if (selected != null) ...[

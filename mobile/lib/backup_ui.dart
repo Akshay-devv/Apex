@@ -6,7 +6,8 @@ import 'fuel.dart' show dayKey;
 class BackupPage extends StatefulWidget {
   final Map<String, dynamic> Function() snapshot;
   final Future<void> Function(Map<String, dynamic>) restore;
-  const BackupPage(this.snapshot, this.restore, {super.key});
+  final bool exportOnly;
+  const BackupPage(this.snapshot, this.restore, {this.exportOnly = false, super.key});
   @override
   State<BackupPage> createState() => _BackupPageState();
 }
@@ -50,7 +51,7 @@ class _BackupPageState extends State<BackupPage> {
         title: const Text('Replace your APEX data?'),
         content: Text('Backup: ${data['name']}\n'
           '${(data['history'] as List? ?? []).length} saved workouts.\n\n'
-          'This replaces the current profile and all logs, programmes, preferences and active workout. '
+          'This also syncs to the signed-in account. It replaces the current profile and all logs, programmes, preferences and active workout. '
           'Export a backup of your current data first if you want to keep it. Sync permissions must be enabled again.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -77,7 +78,7 @@ class _BackupPageState extends State<BackupPage> {
       appBar: AppBar(title: display('Backup & restore', 25)),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(20), children: [
         display('Your data', 46),
-        const Text('APEX stores your records on your phone. Save an encrypted backup file anywhere you choose using Android’s file picker.'),
+        const Text('Your signed-in journal syncs to your cloud account. Save an encrypted backup file anywhere you choose using Android’s file picker.'),
         gap,
         const Divider(),
         display('Export backup', 28),
@@ -89,18 +90,20 @@ class _BackupPageState extends State<BackupPage> {
           const Text('Create a profile before exporting.'),
         gap,
         const Divider(),
+        if (!widget.exportOnly) ...[
         display('Restore backup', 28),
         const Text('Restore your encrypted file with its password. Existing records are not changed until you confirm replacement and the new data is saved.'),
         const SizedBox(height: 12),
         OutlinedButton(onPressed: busy ? null : restoreFile, child: const Text('Restore from file')),
         gap,
         const Divider(),
+        ],
         const Text('Keep the backup file and password somewhere safe. APEX cannot recover forgotten backup passwords. Android 8 or newer is required for encrypted backup.'),
         if (busy) const Padding(padding: EdgeInsets.symmetric(vertical: 12),
           child: LinearProgressIndicator()),
         if (status.isNotEmpty) Semantics(liveRegion: true, child: Text(status)),
         gap,
-        const Text('APEX 1.0 • Personal Android tracker'),
+        const Text('APEX • Personal Android tracker'),
       ])),
     ),
   );
