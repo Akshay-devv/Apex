@@ -133,7 +133,7 @@ class _NewGoalState extends State<NewGoal>{
         if(mounted)setState(()=>date=next);
       },child:Text(date==null?'Add target date (optional)':dayKey(date!))),
       FilledButton(onPressed:valid?()=>Navigator.pop(context,<String,dynamic>{
-        'kind':kind,'target':target,'name':name.isEmpty?"${exercise?move!.name:kind} · ${quantity(target!)} $unit":name,
+        'kind':kind,'target':target,'name':name.isEmpty?"${exercise?move!.name:kind} · ${quantity(target)} $unit":name,
         'unit':unit,'measure':measure,if(exercise)'move':move!.toJson(),if(date!=null)'date':dayKey(date!),
       }):null,child:const Text('Create milestone')),
     ])));

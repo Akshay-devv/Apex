@@ -16,7 +16,7 @@ class MainActivity : FlutterActivity() {
     private var permissionResult: MethodChannel.Result? = null
     private var shortcut: String? = null
     override fun onNewIntent(intent: Intent) {
-        if (intent.action?.startsWith("apex.") == true) shortcut = intent.action
+        if (intent.action in setOf("apex.home","apex.food","apex.water","apex.train")) shortcut = intent.action
         super.onNewIntent(intent)
     }
     private var stepsBridge: StepsBridge? = null
@@ -37,7 +37,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
-        shortcut = intent.action?.takeIf { it.startsWith("apex.") }
+        shortcut = intent.action?.takeIf { it in setOf("apex.home","apex.food","apex.water","apex.train") }
         val messenger = engine.dartExecutor.binaryMessenger
         MethodChannel(messenger, "dev.akshay.apex/alerts").setMethodCallHandler { call, result ->
             try {
@@ -50,7 +50,7 @@ class MainActivity : FlutterActivity() {
                     "shortcut" -> { result.success(shortcut); shortcut = null }
                     "offer" -> {
                         val prefs = getSharedPreferences("apex_alerts",0)
-                        val allowed = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+                        val allowed = (getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager).areNotificationsEnabled()
                         if (prefs.getBoolean("offered",false) || prefs.getBoolean("asked",false)) result.success("skip")
                         else {
                             prefs.edit().putBoolean("offered",true).apply()
