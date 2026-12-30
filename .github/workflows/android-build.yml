@@ -67,18 +67,39 @@ jobs:
       - name: Build Android APK
         run: |
           if [[ -z "$SUPABASE_URL" && -z "$SUPABASE_PUBLISHABLE_KEY" && "$GITHUB_REPOSITORY" == "Akshay-devv/Apex" && "${{ github.event.pull_request.head.repo.fork }}" != "true" ]]; then
-            flutter build apk --debug --dart-define-from-file=config/apex-beta.json
+            flutter build apk --release --dart-define-from-file=config/apex-beta.json
           elif [[ "$SUPABASE_URL" == https://*.supabase.co && "$SUPABASE_PUBLISHABLE_KEY" == sb_publishable_* ]]; then
-            flutter build apk --debug --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
+            flutter build apk --release --dart-define="SUPABASE_URL=$SUPABASE_URL" --dart-define="SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
           else
             echo "::error::Set both public Supabase variables for this build."
             exit 1
           fi
 
-      - name: Upload APK
+      - name: Verify update kit with a temporary test key
+        run: |
+          set -euo pipefail
+          pwsh -NoProfile -Command '$null = [scriptblock]::Create((Get-Content -Raw ./sign-update.ps1))'
+          mkdir -p update-kit
+          cp sign-update.ps1 update-kit/
+          cp build/app/outputs/flutter-apk/app-release.apk update-kit/apex-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt" dump badging update-kit/apex-unsigned.apk > "$RUNNER_TEMP/apex-package"
+          grep -F "package: name='dev.akshay.apex' versionCode=" "$RUNNER_TEMP/apex-package"
+          if grep -q '^application-debuggable' "$RUNNER_TEMP/apex-package"; then exit 1; fi
+          "$tools/zipalign" -c 4 update-kit/apex-unsigned.apk
+          cd "$RUNNER_TEMP"
+          # Disposable CI test identity only. Never upload its key or signed output.
+          trap 'rm -f smoke.p12 first.apk second.apk' EXIT
+          keytool -genkeypair -storetype PKCS12 -keystore smoke.p12 -alias apex -keyalg RSA -validity 2 -dname CN=CI -storepass temporary
+          for name in first second; do
+            "$tools/apksigner" sign --ks smoke.p12 --ks-pass pass:temporary --ks-key-alias apex --out "$name.apk" "$GITHUB_WORKSPACE/mobile/update-kit/apex-unsigned.apk"
+            "$tools/apksigner" verify --print-certs "$name.apk" | grep '^Signer #1 certificate SHA-256 digest:' > "$name.digest"
+          done
+          cmp first.digest second.digest
+      - name: Upload owner signing kit
         uses: actions/upload-artifact@v4
         with:
-          name: apex-debug-apk
-          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          name: apex-update-kit
+          path: mobile/update-kit/
           if-no-files-found: error
           retention-days: 7
