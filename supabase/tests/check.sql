@@ -44,3 +44,35 @@ do $$ begin
   assert public.apex_save(auth.uid(),0,gen_random_uuid(),'{"name":"private"}') = 1;
   assert (select count(*) from public.apex_journals) = 1;
 end $$;
+reset role;
+create table auth.sessions(id uuid primary key,user_id uuid,created_at timestamptz,not_after timestamptz);
+create function auth.jwt() returns jsonb language sql stable as
+ $$ select jsonb_build_object('session_id',current_setting('request.jwt.claim.sid',true)) $$;
+\ir ../migrations/20261230103619_apex_feedback_and_self_deletion.sql
+insert into auth.sessions values ('33333333-3333-4333-8333-333333333333',auth.uid(),now(),null);
+set role authenticated;
+insert into public.apex_feedback(category,area,message) values('Bug','Home','sample');
+do $$ begin
+  assert not has_function_privilege('anon','public.apex_delete_self(uuid,text,bigint)','execute');
+  begin
+    perform public.apex_delete_self(auth.uid(),'DELETE',1);
+    raise exception 'missing session allowed';
+  exception when insufficient_privilege then null; end;
+end $$;
+set request.jwt.claim.sub = '11111111-1111-4111-8111-111111111111';
+do $$ begin assert (select count(*) from public.apex_feedback)=0; end $$;
+set request.jwt.claim.sub = '22222222-2222-4222-8222-222222222222';
+set request.jwt.claim.sid = '33333333-3333-4333-8333-333333333333';
+do $$ begin
+  begin
+    perform public.apex_delete_self('11111111-1111-4111-8111-111111111111','DELETE',2);
+    raise exception 'cross-account deletion';
+  exception when insufficient_privilege then null; end;
+  assert public.apex_delete_self(auth.uid(),'DELETE',1);
+end $$;
+reset role;
+do $$ begin
+ assert (select count(*) from public.apex_feedback)=0;
+ assert (select count(*) from public.apex_journals)=1;
+ assert (select count(*) from auth.users)=1;
+end $$;

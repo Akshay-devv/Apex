@@ -26,6 +26,7 @@ abstract interface class JournalCache {
 // Never replicate another device's permission choices.
 Journal forServer(Journal source) {
   final copy = jsonDecode(jsonEncode(source)) as Journal;
+  copy.remove('widgetStats');
   final health = copy['health'];
   if (health is Map) {
     health.remove('automatic');

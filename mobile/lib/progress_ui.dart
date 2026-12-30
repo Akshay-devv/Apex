@@ -1,3 +1,4 @@
+import 'milestones.dart';
 import 'insights.dart';
 import 'training.dart';
 import 'dart:math' as math;
@@ -240,6 +241,7 @@ class _ProgressPageState extends State<ProgressPage> {
       if (section == 'Strength') ...strength(log)
       else if (section == 'Overview') ...[
       ...comparison(report, prior),
+      OutlinedButton.icon(onPressed:()=>Navigator.push(context,MaterialPageRoute(builder:(_)=>Milestones(widget.data,widget.save))),icon:const Icon(Icons.flag_outlined),label:const Text("Milestones")),
       gap,
       action('Log weight', () => logWeight()),
       gap,

@@ -1,3 +1,7 @@
+import 'milestones.dart';
+import 'programmes.dart';
+import 'account_tools.dart';
+import 'quick.dart';
 import 'package:flutter/foundation.dart';
 import 'dart:convert';
 import 'dart:async';
@@ -96,6 +100,62 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   List get history => d['history'] ??= [];
   Map? get active => d['active'];
   List<Routine> get programme => weeklyProgramme(d['programme']);
+  final nav=GlobalKey<NavigatorState>();
+  bool offered=false;
+  bool settingUp=false;
+
+  Future<void> choosePlan(BuildContext ctx) async {
+    settingUp=true;
+    final updated=await Navigator.push<Map<String,dynamic>>(ctx,MaterialPageRoute(builder:(_)=>ProgrammeSetup(d)));
+    settingUp=false;
+    if(!mounted)return;
+    if(updated!=null){d.addAll(updated);save();}
+    await deviceActions();
+  }
+
+  Future<void> deviceActions() async {
+    final ctx=nav.currentState?.overlay?.context;
+    if(!mounted||ctx==null||d['name']==null||settingUp)return;
+    if(!offered){
+      offered=true;
+      await offerAlerts(ctx,d,save);
+    }
+    final shortcut=await takeShortcut();
+    if(!mounted||!ctx.mounted||shortcut==null||nav.currentState!.canPop())return;
+    if(shortcut=='apex.home'){setState(()=>tab=0);return;}
+    await quickLog(ctx,d,save,quickTrain,choice:shortcut.split('.').last);
+  }
+  void quickTrain(){
+    final now=DateTime.now();
+    final r=programme[now.weekday-1];
+    if(active!=null||r.rest||completions(history,programme,now).containsKey(r.day)){
+      setState(()=>tab=1);
+    }else{start(r);}
+  }
+
+  void privacy(BuildContext ctx){
+    final sync=widget.sync!;
+    showModalBottomSheet<void>(context:ctx,builder:(sheet)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
+      ListTile(title:const Text('Export encrypted backup'),onTap:(){Navigator.pop(sheet);openBackup(ctx);}),
+      ListTile(title:const Text('Clear device cache and sign out'),subtitle:const Text('Keeps the cloud journal. Only available when synced.'),
+        onTap:sync.canExit&&!sync.hasRemoteChange&&sync.phase==SyncPhase.current&&outstanding==0&&!failed?()async{
+          Navigator.pop(sheet);
+          final yes=await showDialog<bool>(context:ctx,builder:(c)=>AlertDialog(title:const Text('Clear cache and sign out?'),
+            actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
+              TextButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Sign out'))]));
+          if(yes==true&&mounted&&sync.canExit&&outstanding==0&&!failed) {
+            try{await widget.signOut!();}catch(_){if(ctx.mounted)ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(content:Text('Sync and try again.')));}
+          }
+        }:null),
+      ListTile(title:const Text('Delete my account'),onTap:(){
+        Navigator.pop(sheet);
+        Navigator.push(ctx,MaterialPageRoute(builder:(route)=>DeletePage(sync,widget.email!,
+          ()=>mounted&&!failed&&!restoring&&outstanding==0&&!importingHealth&&!syncingSteps,
+          ()=>Navigator.push(route,MaterialPageRoute(builder:(_)=>BackupPage(()=>d,restoreState,exportOnly:true))))));
+      }),
+    ])));
+  }
+
   Timer? rollover;
   void scheduleRollover() {
     rollover?.cancel();
@@ -122,7 +182,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) { scheduleRollover(); syncAlerts(d); refreshHealth(); refreshSteps(); }
+      if (mounted) { scheduleRollover(); syncAlerts(d); deviceActions(); refreshHealth(); refreshSteps(); }
     });
   }
   @override
@@ -133,7 +193,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
   }
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) { setState(() {}); scheduleRollover(); syncAlerts(d); refreshHealth(); refreshSteps(); }
+    if (state == AppLifecycleState.resumed) { setState(() {}); scheduleRollover(); syncAlerts(d); deviceActions(); refreshHealth(); refreshSteps(); }
   }
   Future<void> refreshHealth() async {
     if (!mounted || restoring || importingHealth || !HealthStore(d).automatic) return;
@@ -186,6 +246,12 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
 
   void save() {
     if (restoring) return;
+    final achieved=unlock(d,DateTime.now());
+    if(achieved.isNotEmpty){
+      if(d["haptics"]!=false)HapticFeedback.mediumImpact();
+      final ctx=nav.currentState?.overlay?.context;
+      if(ctx!=null)ScaffoldMessenger.of(ctx).showSnackBar(SnackBar(content:Text("Milestone unlocked · ${achieved.join(", ")}")));
+    }
     setState(() {});
     syncAlerts(d);
     outstanding++;
@@ -263,6 +329,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    navigatorKey:nav,
     debugShowCheckedModeBanner: false,
     title: 'APEX',
     theme: style(Brightness.light),
@@ -320,9 +387,12 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                   Profile(d, () {
                     tab = 0;
                     save();
+                    if(widget.sync!=null) choosePlan(ctx);
                   }, save, suggestedName: widget.suggestedName),
                 ] else if (tab == 5)
                   SettingsPage(d,
+                    programme:active==null?()=>choosePlan(ctx):null,
+                    privacy:widget.sync==null?null:()=>privacy(ctx),
                     account: accountPanel(account: true),
                     editProfile: () => editPersonalDetails(ctx),
                     backup: () => openBackup(ctx),
@@ -348,12 +418,15 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
                     ProgressPage(d, save, () => setState(() => showingHistory = true)),
                 ] else if (tab == 1 && active != null)
                   Workout(active!, history, save, finishWorkout, library: library,
-                    slot: slotFor(active!, programme), updateProgramme: updateProgramme)
+                    preferences:d, slot: slotFor(active!, programme), updateProgramme: updateProgramme)
                 else if (tab == 1) ...[
                   display('My programme'),
                   const SizedBox(height: 8),
                   Text('${done.length} / $total COMPLETED THIS WEEK'),
-                  ApexTargetBar(done.length.toDouble(), total.toDouble(), 'Weekly workouts'),
+                  TweenAnimationBuilder<double>(
+                    tween:Tween(end:done.length.toDouble()),
+                    duration:d['motion']==false||MediaQuery.disableAnimationsOf(ctx)?Duration.zero:const Duration(milliseconds:240),
+                    builder:(_,n,child)=>ApexTargetBar(n,total.toDouble(),'Weekly workouts')),
                   gap,
                   for (final routine in programme) ...[
                     const Divider(),
@@ -384,6 +457,9 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
               ],
             ),
           ),
+          floatingActionButton:!first&&tab==0?FloatingActionButton(
+            tooltip:'Quick log',backgroundColor:flame,foregroundColor:Colors.black,
+            onPressed:()=>quickLog(ctx,d,save,quickTrain),child:const Icon(Icons.add)):null,
           bottomNavigationBar: first
               ? null
               : NavigationBar(
@@ -484,6 +560,7 @@ class _ApexState extends State<Apex> with WidgetsBindingObserver {
       final slot = slotFor(completed, programme);
       if (slot != null) completed['slot'] = slot;
       history.add(completed);
+      if(d['haptics']!=false) HapticFeedback.mediumImpact();
       tab = 4;
       showingHistory = true;
     }

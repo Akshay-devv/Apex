@@ -13,6 +13,12 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    private var permissionResult: MethodChannel.Result? = null
+    private var shortcut: String? = null
+    override fun onNewIntent(intent: Intent) {
+        if (intent.action?.startsWith("apex.") == true) shortcut = intent.action
+        super.onNewIntent(intent)
+    }
     private var stepsBridge: StepsBridge? = null
     private var backupBridge: BackupBridge? = null
 
@@ -23,16 +29,39 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        stepsBridge?.onPermissionResult(requestCode)
+        if (requestCode == 9012) {
+            permissionResult?.success(grantResults.firstOrNull() == 0)
+            permissionResult = null
+        } else stepsBridge?.onPermissionResult(requestCode)
     }
 
     override fun configureFlutterEngine(engine: FlutterEngine) {
         super.configureFlutterEngine(engine)
+        shortcut = intent.action?.takeIf { it.startsWith("apex.") }
         val messenger = engine.dartExecutor.binaryMessenger
         MethodChannel(messenger, "dev.akshay.apex/alerts").setMethodCallHandler { call, result ->
             try {
                 when (call.method) {
                     "sync" -> result.success(ApexAlerts.sync(this, org.json.JSONObject(call.arguments as Map<*, *>)))
+                    "widget" -> {
+                        TodayWidget.refresh(this,call.arguments as Map<*,*>)
+                        result.success(null)
+                    }
+                    "shortcut" -> { result.success(shortcut); shortcut = null }
+                    "offer" -> {
+                        val prefs = getSharedPreferences("apex_alerts",0)
+                        val allowed = getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+                        if (prefs.getBoolean("offered",false) || prefs.getBoolean("asked",false)) result.success("skip")
+                        else {
+                            prefs.edit().putBoolean("offered",true).apply()
+                            if (allowed) result.success("ask")
+                            else if (Build.VERSION.SDK_INT >= 33 &&
+                                checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
+                                permissionResult = result
+                                ApexAlerts.request(this)
+                            } else result.success("skip")
+                        }
+                    }
                     "permission" -> {
                         ApexAlerts.request(this)
                         result.success(null)

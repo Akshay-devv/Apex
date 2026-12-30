@@ -42,6 +42,34 @@ class _FuelPageState extends State<FuelPage> {
     changed();
   }
 
+  Future<void> copyMeal(String meal) async {
+    final source=await showDatePicker(context:context,firstDate:DateTime(1900),
+      lastDate:DateTime(date.year,date.month,date.day-1),
+      initialDate:DateTime(date.year,date.month,date.day-1));
+    if(!mounted||source==null)return;
+    final items=store.day(source).entries.where((e)=>e.meal==meal).toList();
+    if(items.isEmpty){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('No $meal logged that day.')));
+      return;
+    }
+    final ok=await showDialog<bool>(context:context,builder:(c)=>AlertDialog(scrollable:true,
+      title:Text('Copy $meal?'),content:Text(items.map((e)=>'${e.food.name} · ${quantity(e.amount)} ${e.food.unit}').join('\n')),
+      actions:[TextButton(onPressed:()=>Navigator.pop(c),child:const Text('Cancel')),
+        FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('Log again'))]));
+    if(!mounted||ok!=true)return;
+    final target=date;
+    final start=store.day(target).entries.length;
+    for(final e in items){store.addEntry(target,e);}
+    changed();
+    final snapshot=store.day(target).entries.map((e)=>e.toJson()).toString();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('$meal copied. Tap any item to edit.'),
+      action:SnackBarAction(label:'Undo',onPressed:(){
+        if(!mounted||snapshot!=store.day(target).entries.map((e)=>e.toJson()).toString())return;
+        for(int i=0;i<items.length;i++){store.removeEntry(target,start);}
+        changed();
+      })));
+  }
+
   Future<void> addWater() async {
     final amount = await showDialog<double>(
       context: context,
@@ -183,6 +211,7 @@ class _FuelPageState extends State<FuelPage> {
                 if (log.entries.any((e) => e.meal == meal))
                   TextButton(onPressed: () => saveMeal(meal, log.entries.where((e) => e.meal == meal).toList()),
                     child: const Text('Save as meal')),
+                if(date.isAfter(DateTime(1900))) TextButton(onPressed:()=>copyMeal(meal),child:const Text('Copy from date')),
                 if (store.savedMeals.isNotEmpty)
                   TextButton(onPressed: () => reuseMeal(meal), child: const Text('Use saved meal')),
               ]),
@@ -272,6 +301,13 @@ class _FoodPickerState extends State<FoodPicker> {
   }
   @override
   Widget build(BuildContext context) {
+    final recent=<String,Food>{};
+    final now=DateTime.now();
+    for(int i=0;i<14;i++){
+      for(final e in widget.store.day(DateTime(now.year,now.month,now.day-i)).entries.reversed){
+        recent.putIfAbsent(e.food.name,()=>e.food);
+      }
+    }
     final foods = widget.store.library.where((f) =>
       f.name.toLowerCase().contains(query.trim().toLowerCase())).toList();
     return Scaffold(
@@ -283,6 +319,12 @@ class _FoodPickerState extends State<FoodPicker> {
           decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Search foods'),
         ),
         gap,
+        if(query.isEmpty&&recent.isNotEmpty)...[
+          const ApexSectionLabel('Recently logged'),
+          Wrap(spacing:6,children:[for(final food in recent.values.take(5))
+            ActionChip(label:Text(food.name),onPressed:()=>Navigator.pop(context,food))]),
+          gap,
+        ],
         action('Create custom food', custom),
         const SizedBox(height: 12),
         if (foods.isEmpty) const Text('No matches. Create a food using your label or recipe.'),

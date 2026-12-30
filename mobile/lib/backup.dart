@@ -114,6 +114,24 @@ void validateState(Map<String, dynamic> data) {
     'Weight maintenance', 'Strength', 'Endurance', 'General fitness',
   ].contains(data['goal']));
   if (data['theme'] != null) _require(_int(data['theme'], 0, 2));
+  for(final key in ['haptics','motion','suggest','widgetStats']){
+    if(data.containsKey(key)) _require(data[key] is bool);
+  }
+  if(data.containsKey('trainingDays')) _require(_int(data['trainingDays'],2,6));
+  if(data.containsKey('equipment')) _require(['Gym','Home dumbbells','Bodyweight'].contains(data['equipment']));
+  if(data.containsKey('experience')) _require(['Beginner','Intermediate','Advanced'].contains(data['experience']));
+  if(data.containsKey('widgetMetric')) _require(['Steps','Protein','Water','Sleep','Workouts'].contains(data['widgetMetric']));
+  if(data.containsKey('widgetTheme')) _require(['Light','Dark'].contains(data['widgetTheme']));
+  if(data.containsKey('milestones')){
+    for(final raw in _list(data['milestones'])){
+      final g=_map(raw);
+      _require(_text(g['name'])&&_text(g['unit'])&&_number(g['target'],positive:true));
+      _require(['Workouts','Training weeks','Exercise','Walking km','Activity minutes','Custom'].contains(g['kind']));
+      if(g['kind']=='Exercise') _exercise(g['move']);
+      if(g['date']!=null)_require(_date(g['date']));
+      if(g['completed']!=null)_require(_date(g['completed']));
+    }
+  }
   if (data.containsKey('alerts')) {
     final alerts = _map(data['alerts']);
     for (final key in ['live','rest','train','water','bed','recap']) {
@@ -213,6 +231,7 @@ void validateState(Map<String, dynamic> data) {
 Map<String, dynamic> prepareRestore(Map<String, dynamic> data) {
   validateState(data);
   final copy = jsonDecode(jsonEncode(data)) as Map<String, dynamic>;
+  copy.remove('widgetStats');
   final health = copy['health'];
   if (health is Map) { health['automatic'] = false; health.remove('enabledSince'); }
   final activity = copy['activity'];

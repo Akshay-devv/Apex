@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'coaching.dart';
 import 'week.dart';
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
@@ -251,10 +253,11 @@ class Workout extends StatefulWidget {
   final VoidCallback save;
   final ValueChanged<bool> finish;
   final int? slot;
+  final Map preferences;
   final List<ExerciseSpec> library;
   final ValueChanged<Routine>? updateProgramme;
   const Workout(this.w, this.history, this.save, this.finish, {
-    this.slot, this.library = const [], this.updateProgramme, super.key});
+    this.preferences=const {},this.slot, this.library = const [], this.updateProgramme, super.key});
 
   @override
   State<Workout> createState() => _WorkoutState();
@@ -335,6 +338,7 @@ class _WorkoutState extends State<Workout> {
     } else {
       sets.add(entry);
       startRest();
+      if(widget.preferences['haptics']!=false) HapticFeedback.lightImpact();
     }
     fill();
     widget.save();
@@ -419,6 +423,8 @@ class _WorkoutState extends State<Workout> {
         compareSets(recordedBest, best, move) > 0;
     final i = index;
     final now = DateTime.now();
+    final suggestion=widget.preferences['suggest']==false||editing!=null?null:
+      progression(widget.history,move,current.length,now);
     final elapsed = elapsedSeconds(w, now);
     final remaining = restRemaining(w, now);
     return Column(
@@ -456,6 +462,15 @@ class _WorkoutState extends State<Workout> {
         const SizedBox(height: 8),
         if (past.isNotEmpty)
           Text('LAST · ${past.map(exerciseSummary).join('  /  ')}'),
+        if(suggestion!=null)
+          ApexDisclosure('Set ${current.length+1} suggestion',[
+            Text(suggestion.text),
+            const Text('Skip if painful or form breaks down.'),
+            if(suggestion.count!=null) TextButton(onPressed:(){
+              kg.text=suggestion.kg??'';
+              count.text=suggestion.count.toString();
+            },child:const Text('Fill suggested set')),
+          ]),
         if (best != null)
           Text('BEST · ${exerciseSummary(best)}'),
         if (improved)
@@ -468,7 +483,11 @@ class _WorkoutState extends State<Workout> {
           Row(
             children: [
               Expanded(
-                child: Text('SET ${j + 1}   ${exerciseSummary(e)}'),
+                child: TweenAnimationBuilder<double>(
+                  key:ObjectKey(e),tween:Tween(begin:0.0,end:1.0),
+                  duration:widget.preferences['motion']==false||MediaQuery.disableAnimationsOf(context)?Duration.zero:const Duration(milliseconds:200),
+                  builder:(_,value,child)=>Opacity(opacity:value,child:child),
+                  child:Text('SET ${j + 1}   ${exerciseSummary(e)}')),
               ),
               IconButton(
                 tooltip: 'Edit set',
@@ -517,6 +536,13 @@ class _WorkoutState extends State<Workout> {
           Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         gap,
         action(editing == null ? 'Complete set' : 'Save set', log),
+        if(editing==null&&current.isNotEmpty)
+          TextButton.icon(icon:const Icon(Icons.repeat),label:const Text('Repeat last set'),onPressed:(){
+            final last=current.last;
+            kg.text=last['kg']?.toString()??'';
+            count.text=last['count'].toString();
+            log();
+          }),
         if (editing != null)
           TextButton(onPressed: () => setState(fill), child: const Text('Cancel edit')),
         gap,
