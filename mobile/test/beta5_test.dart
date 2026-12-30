@@ -12,7 +12,7 @@ import 'package:material_ui/material_ui.dart';
 void main(){
   final date=DateTime(2026,12,30);
   const move=ExerciseSpec('Pull-up','Reps only');
-  final workout={'sets':[makeSet(move,null,6)],'date':'29/12/2026'};
+  final workout=<String,dynamic>{'title':'Pull A','sets':[makeSet(move,null,6)],'date':'29/12/2026'};
   test('programmes respect frequency, equipment and rest days',(){
     for(final mode in ['Gym','Bodyweight','Home dumbbells']){
       for(int i=2;i<=6;i++){
