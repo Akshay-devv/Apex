@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APEX | Fitness tracker for Android</title>
+<meta name="description" content="Log sets, meals and sleep. See what changed since last week. Explore the APEX Android beta and send feedback.">
+<link rel="icon" href="icon.png"><link rel="preload" href="Anton-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css"><script src="app.js?v=14.1" defer></script></head>
+<body>
+<header id="top"><nav class="wrap">
+<a class="brand" href="#top"><svg viewBox="26 37 56 33" width="46" aria-hidden="true"><path fill="#ff501d" d="M27,69 L57,38.5 L81,62 L67.7,62 L62.8,47.4 L41.8,69 Z"/></svg>APEX</a>
+<div class="links"><a href="#features">Features</a><a href="#download">Download</a><a href="#feedback">Feedback</a><a href="#faq">FAQ</a></div>
+<button id="theme" aria-label="Switch to light theme"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg></button>
+<a href="#download" class="navcta">GET APEX <span>↗</span></a>
+<button id="menu" aria-label="Menu" aria-expanded="false">☰</button>
+</nav></header>
+<main>
+<section class="hero">
+<div class="wrap heroInner">
+<div class="label"><i></i> FITNESS TRACKER &nbsp; / &nbsp; ANDROID BETA</div>
+<h1>EVERY REP<span>.</span><br>EVERY DAY<span>.</span></h1>
+<p>Track your lifts, meals and sleep in one place. <br>See what’s changed since your last session.</p>
+<div class="actions"><a class="primary" id="direct" href="#download"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v13m-5-5 5 5 5-5M3 15v6h18v-6"/></svg><span id="directText">DOWNLOAD APK</span></a><a class="secondary" href="#features">Explore features <span>↓</span></a></div>
+<p id="availability" role="status" style="font-size:15px">Android · Build 14 · 61 MB</p>
+</div></section>
+<section class="wrap block" id="features">
+<div class="label"><i></i> INSIDE APEX</div>
+<div class="featureGrid"><div><h2>YOUR DAILY LOG.</h2>
+<div id="choices">
+<button aria-pressed="true">01 <strong>Train</strong> <span>↗</span></button>
+<button aria-pressed="false">02 <strong>Fuel</strong> <span>↗</span></button>
+<button aria-pressed="false">03 <strong>Health</strong> <span>↗</span></button>
+<button aria-pressed="false">04 <strong>Progress</strong> <span>↗</span></button>
+</div></div>
+<div class="sample"><div class="display" aria-live="polite"><div class="label">APEX <small>EXAMPLE LOG</small></div><h3 id="sampleTitle">PULL A</h3><div id="rows"></div></div><p id="explain"></p></div></div>
+</section>
+<section id="download" class="band"><div class="wrap block grid">
+<div><div class="label"><i></i> ANDROID ONLY</div><h2>GET APEX.</h2><p>Install the Android beta directly on your phone. You’ll need a Google account to sign in and sync your journal.</p>
+<a class="primary" href="#download" id="apk">DOWNLOAD APK ↓</a>
+<p id="status" role="status">Android · Build 14 · 61 MB</p><a id="fallback" href="https://github.com/Akshay-devv/Apex/releases" style="text-decoration:underline">View GitHub releases ↗</a>
+<div id="meta"><a hidden id="notes">Release notes ↗</a><details><summary>APK SHA-256</summary><code id="hash"></code></details></div></div>
+<div><h3>WHAT’S IN BETA 5</h3><p>Repeat a set, track your first pull-up and add APEX Today to your home screen. Send a bug report directly from Settings.</p>
+<details><summary>How to install</summary><p>Download the APK on your Android phone. Open it from Downloads and review the Android prompt. If you allow this source, turn that permission back off after installation. Stop if device protection blocks the file.</p></details>
+<details><summary>Already using APEX?</summary><p>Finish syncing and export a backup before updating. Install over the previous version. If Android reports a package conflict, keep your current copy and send feedback below.</p></details>
+</div></div></section>
+<section id="feedback" class="wrap block grid"><div><div class="label"><i></i> FEEDBACK</div><h2>WHAT DID<br>WE MISS<span>?</span></h2><p>Tell Akshay what worked, what broke or what took too many taps. No sign-in needed.</p></div>
+<form id="report">
+<fieldset><legend>How was your experience?</legend><div id="stars"></div></fieldset>
+<label>What’s this about?<select name="topic"><option value="General">General feedback</option><option value="Bug">Report a bug</option><option value="Feature">Suggest a feature</option><option value="Design">Design feedback</option><option value="Performance">Performance issue</option></select></label>
+<label>Tell us more<textarea name="note" required minlength="5" maxlength="1500" rows="4" placeholder="What happened? What did you expect?"></textarea></label>
+<label>Email for a reply (optional)<input type="email" name="contact" maxlength="254" autocomplete="email"></label>
+<input name="company" hidden tabindex="-1" autocomplete="off">
+<p class="fine">Sent privately to the APEX team. Leave out health details and passwords. <button type="button" class="link privacy">Privacy notes</button></p>
+<button class="primary" type="submit">SUBMIT FEEDBACK →</button>
+<p role="status" id="result"></p>
+</form></section>
+<section id="faq" class="wrap block grid"><div><div class="label"><i></i> FAQ</div><h2>QUESTIONS?</h2></div><div>
+<details><summary>Does APEX work offline?</summary><p>Sign in online first. You can log workouts offline. Reopen APEX online and let changes sync before switching phones or signing out.</p></details>
+<details><summary>How does sleep tracking work?</summary><p>With optional usage access, APEX estimates sleep from phone inactivity during your sleep window. Time away from your phone may include time awake.</p></details>
+<details><summary>Can I use APEX on iPhone?</summary><p>The beta is available for Android phones only.</p></details>
+<details><summary>How do I delete my account?</summary><p>Sign in again, then open Settings → Account &amp; privacy → Delete my account within five minutes. Read the warning before typing DELETE. This action is permanent.</p></details>
+</div></section></main>
+<footer class="wrap"><a href="#top">APEX ↑</a><button class="link privacy">Privacy</button><a href="https://github.com/Akshay-devv/Apex">GitHub ↗</a><div>Made with <span>♥</span> by Akshay Balaji</div></footer>
+<dialog><form method="dialog"><button aria-label="Close" autofocus>×</button></form><h3>PRIVACY NOTES</h3>
+<p>APEX uses Google sign-in and Supabase to sync your profile, workouts, meals, body measurements and saved daily totals. Optional step and sleep integrations can add daily totals. Raw phone usage events stay off the cloud journal.</p>
+<p>Account access rules separate journals. Server administrators can access stored records. The app keeps a working copy on your device. Deleting an APEX account removes its cloud journal and in-app feedback. Exports, other device copies and provider backups may remain.</p>
+<p>Website feedback goes separately to Supabase with your rating, category, message, optional email, time and a random browser identifier for spam control. Only include contact details if you want a reply. Website reports remain until removed by the administrator. To request removal, send a feedback request with the approximate submission time and original contact email.</p>
+<p>This website stores your theme and feedback identifier in your browser. It contacts GitHub to check for releases.</p></dialog>
+</body></html>
